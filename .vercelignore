@@ -1,0 +1,8 @@
+# Jangan jalankan composer saat build: folder vendor/ sudah disertakan
+composer.json
+composer.lock
+README.md
+DEPLOY_VERCEL.md
+database.sql
+demo_data.sql
+.htaccess

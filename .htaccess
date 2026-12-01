@@ -1,0 +1,9 @@
+# Cadangan untuk Laragon virtual host: bila folder ini sendiri menjadi document root (http://payroll-app.test/)
+# tetapi alamat dibuka dengan awalan /payroll-app/ (http://payroll-app.test/payroll-app/index.php),
+# awalan itu dibuang otomatis sehingga halaman tetap terbuka.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-f
+RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-d
+RewriteRule ^payroll-app/(.*)$ /$1 [L,QSA]
+</IfModule>

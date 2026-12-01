@@ -1,0 +1,8 @@
+{
+    "name": "toko/lils-payroll",
+    "description": "PayNow - Sistem Penggajian Pegawai - PHP 8.1 + MySQL",
+    "require": {
+        "php": ">=8.1",
+        "phpoffice/phpspreadsheet": "^1.29"
+    }
+}

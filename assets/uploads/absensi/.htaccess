@@ -1,0 +1,9 @@
+# Bukti sakit bersifat rahasia: tidak boleh dibuka lewat URL langsung.
+# File hanya disajikan oleh absensi/lampiran.php setelah login sebagai admin.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>
