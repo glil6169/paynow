@@ -315,3 +315,5 @@ UPDATE users SET username='1000000002' WHERE username='admin';
 - Ikon mata di kolom kata sandi menampilkan atau menyembunyikan sandi.
 - Selama sandi tersembunyi (titik-titik), menyalin atau memotong menghasilkan teks terenkripsi (`enc:v1:...`, AES-GCM, kunci acak yang hilang saat halaman ditutup), bukan sandi asli. Saat sandi ditampilkan, salin berjalan normal.
 - Perlindungan ini aktif di browser yang mendukung `-webkit-text-security` (Chrome, Edge, Safari). Browser lain memakai kolom `password` biasa, yang menolak salin sama sekali.
+#   p a y n o w  
+ 
