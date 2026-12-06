@@ -22,7 +22,11 @@ if ($jumlahUser === 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $superPass = $_POST['super_password'];
     $superNama = trim($_POST['super_nama']);
 
-    if ($adminUser && $adminPass && $adminNama && $superUser && $superPass && $superNama) {
+    if (!preg_match('/^[0-9]{4,20}$/', $adminUser) || !preg_match('/^[0-9]{4,20}$/', $superUser)) {
+        $pesan = 'NIP admin dan super admin harus berupa angka (4 sampai 20 digit).';
+    } elseif ($adminUser === $superUser) {
+        $pesan = 'NIP admin dan super admin tidak boleh sama.';
+    } elseif ($adminUser && $adminPass && $adminNama && $superUser && $superPass && $superNama) {
         $insert = $pdo->prepare(
             "INSERT INTO users (username, password, nama_lengkap, role) VALUES (:u, :p, :n, :r)"
         );
@@ -50,6 +54,7 @@ if ($jumlahUser === 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
 <meta charset="UTF-8">
 <title>Setup Awal - PayNow</title>
+<link rel="icon" type="image/png" href="assets/img/paynow-favicon.png">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body class="bg-light">
@@ -73,12 +78,12 @@ if ($jumlahUser === 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
         <form method="post">
           <h6 class="text-primary">Akun Admin</h6>
           <div class="mb-2"><input class="form-control" name="admin_nama" placeholder="Nama Lengkap" required></div>
-          <div class="mb-2"><input class="form-control" name="admin_username" placeholder="Username" required></div>
+          <div class="mb-2"><input class="form-control" name="admin_username" placeholder="NIP (angka)" inputmode="numeric" pattern="[0-9]{4,20}" maxlength="20" required></div>
           <div class="mb-3"><input class="form-control" type="password" name="admin_password" placeholder="Password" required></div>
 
           <h6 class="text-primary">Akun Super Admin</h6>
           <div class="mb-2"><input class="form-control" name="super_nama" placeholder="Nama Lengkap" required></div>
-          <div class="mb-2"><input class="form-control" name="super_username" placeholder="Username" required></div>
+          <div class="mb-2"><input class="form-control" name="super_username" placeholder="NIP (angka)" inputmode="numeric" pattern="[0-9]{4,20}" maxlength="20" required></div>
           <div class="mb-3"><input class="form-control" type="password" name="super_password" placeholder="Password" required></div>
 
           <button class="btn btn-primary w-100" type="submit">Buat Akun</button>

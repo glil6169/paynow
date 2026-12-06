@@ -223,7 +223,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <i class="bi bi-pencil"></i>
               </button>
               <a class="btn btn-sm btn-outline-danger" href="index.php?hapus=<?= $g['id'] ?>&bulan=<?= $filterBulan ?>&tahun=<?= $filterTahun ?>"
-                 onclick="return confirm('Hapus data penggajian ini?')">
+                 data-konfirmasi="Data penggajian ini akan dihapus:" data-nama="<?= htmlspecialchars($g['nama_pegawai']) ?>" data-judul="Hapus data penggajian?" data-tipe="bahaya" data-ok="Ya, hapus" data-batal="Batal" data-memuat="Menghapus..." data-detail="Slip gaji periode ini ikut hilang|Tindakan ini tidak bisa dibatalkan">
                 <i class="bi bi-trash"></i>
               </a>
             </td>
@@ -318,6 +318,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <span class="badge bg-success">Hadir <span id="abHadir">-</span></span>
                 <span class="badge bg-warning text-dark">Sakit <span id="abSakit">-</span></span>
                 <span class="badge bg-danger">Tidak masuk <span id="abTidak">-</span></span>
+                <span class="badge bg-primary">Cuti <span id="abCuti">-</span></span>
                 <span class="badge bg-secondary">Telat <span id="abTelat">-</span></span>
                 <span class="badge bg-info text-dark">Lembur <span id="abLembur">-</span></span>
               </div>
@@ -442,7 +443,8 @@ function hitungTotal() {
 // ===== Absensi pegawai pada periode yang dipilih: mengisi potongan tidak masuk, potongan telat, dan tambahan lembur otomatis =====
 const fmtJamMenit = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
 
-function tulisAbsensi(h, s, t, tl, lb) {
+function tulisAbsensi(h, s, t, tl, lb, c) {
+  document.getElementById('abCuti').textContent = c === undefined ? '-' : c;
   document.getElementById('abHadir').textContent = h;
   document.getElementById('abSakit').textContent = s;
   document.getElementById('abTidak').textContent = t;
@@ -479,9 +481,9 @@ async function muatAbsensi() {
     const d = await res.json();
     // Abaikan jawaban usang kalau pilihan sudah berubah selagi menunggu
     if (document.getElementById('f_pegawai').value !== peg || document.getElementById('f_bulan').value !== bulan || document.getElementById('f_tahun').value !== tahun) return;
-    tulisAbsensi(d.hadir, d.sakit, d.tidak_masuk, fmtJamMenit(d.telat_menit), fmtJamMenit(d.lembur_menit));
+    tulisAbsensi(d.hadir, d.sakit, d.tidak_masuk, fmtJamMenit(d.telat_menit), fmtJamMenit(d.lembur_menit), d.cuti);
     setNilaiAbsensi(d.tidak_masuk, d.telat_menit, d.lembur_menit);
-    const kosong = d.hadir + d.sakit + d.tidak_masuk + d.telat_menit + d.lembur_menit === 0;
+    const kosong = d.hadir + d.sakit + d.tidak_masuk + (d.cuti || 0) + d.telat_menit + d.lembur_menit === 0;
     ket.textContent = 'Upah per jam = gaji pokok / ' + HARI_KERJA + ' hari / ' + JAM_KERJA + ' jam. Tidak masuk: gaji pokok / ' + HARI_KERJA + ' x hari. Telat dipotong sesuai menit telat; lembur dibayar x' + FAKTOR_LEMBUR + '. Sakit tidak dipotong.'
       + (kosong ? ' Belum ada absensi tercatat pada periode ini.' : '');
   } catch (err) {
@@ -493,7 +495,7 @@ async function muatAbsensi() {
 // ===== Navigasi wizard 2 langkah: Data Gaji -> Rekening Tujuan =====
 function keStepBank() {
   const pegawai = document.getElementById('f_pegawai').value;
-  if (!pegawai) { alert('Pilih pegawai terlebih dahulu.'); return; }
+  if (!pegawai) { PS.info({ judul: 'Pegawai belum dipilih', pesan: 'Pilih pegawai dulu sebelum lanjut ke rekening tujuan.', ikon: 'bi-person-exclamation' }).then(function () { document.getElementById('f_pegawai').focus(); }); return; }
   tampilkanRekening();
   document.getElementById('stepData').style.display = 'none';
   document.getElementById('stepBank').style.display = 'block';

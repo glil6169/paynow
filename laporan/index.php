@@ -108,6 +108,7 @@ require_once __DIR__ . '/../includes/header.php';
               <span class="text-success fw-semibold"><?= $ab['hadir'] ?> H</span> &middot;
               <span class="text-warning-emphasis fw-semibold"><?= $ab['sakit'] ?> S</span> &middot;
               <span class="<?= $ab['tidak_masuk'] > 0 ? 'text-danger' : 'text-muted' ?> fw-semibold"><?= $ab['tidak_masuk'] ?> TM</span> &middot;
+              <span class="<?= $ab['cuti'] > 0 ? 'text-primary' : 'text-muted' ?> fw-semibold"><?= $ab['cuti'] ?> C</span> &middot;
               <span class="<?= $ab['telat_menit'] > 0 ? 'text-warning-emphasis' : 'text-muted' ?> fw-semibold">Telat <?= formatJamMenit($ab['telat_menit']) ?></span> &middot;
               <span class="<?= $ab['lembur_menit'] > 0 ? 'text-success' : 'text-muted' ?> fw-semibold">Lembur <?= formatJamMenit($ab['lembur_menit']) ?></span>
             </td>

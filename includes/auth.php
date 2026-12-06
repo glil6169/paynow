@@ -12,26 +12,41 @@ if (session_status() === PHP_SESSION_NONE) {
     }
     session_start();
 }
+require_once __DIR__ . '/keamanan.php';
+pastikanSkemaKeamanan($pdo);
 
 const REMEMBER_COOKIE   = 'remember_token';
-const REMEMBER_WINDOW_S = 4 * 3600; // sliding window 4 jam
+const REMEMBER_WINDOW_S = 365 * 86400; // "Ingatkan saya": tetap login sampai pengguna menekan Keluar (batas aman 1 tahun, diperpanjang tiap dipakai)
+const SESI_TAB_TENGGANG_S = 60;        // tanpa "Ingatkan saya": tab terakhir ditutup, sesi dianggap berakhir
+
+/** Opsi cookie yang sama untuk set dan hapus token "ingat saya" */
+function opsiCookieIngat(int $kedaluwarsa): array
+{
+    return [
+        'expires'  => $kedaluwarsa,
+        'path'     => BASE_URL,
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure'   => !empty($_SERVER['HTTPS']) || (bool)getenv('VERCEL'),
+    ];
+}
 
 /**
  * Jika belum ada session tapi ada cookie "ingat saya" yang masih berlaku,
- * login-kan otomatis dan geser (reset) masa berlakunya +4 jam dari sekarang.
- * Kalau sudah lewat 4 jam sejak aktivitas terakhir, token dianggap kedaluwarsa.
+ * login-kan otomatis dan perpanjang masa berlakunya. Token baru dihapus saat pengguna menekan Keluar.
  */
 if (empty($_SESSION['user_id']) && !empty($_COOKIE[REMEMBER_COOKIE])) {
     $tokenHash = hash('sha256', $_COOKIE[REMEMBER_COOKIE]);
     $stmt = $pdo->prepare(
-        "SELECT rt.id, rt.expires_at, u.id AS user_id, u.username, u.nama_lengkap, u.role, u.pegawai_id
+        "SELECT rt.id, rt.expires_at, u.id AS user_id, u.username, u.nama_lengkap, u.role, u.pegawai_id, p.status AS status_pegawai
          FROM remember_tokens rt JOIN users u ON u.id = rt.user_id
+         LEFT JOIN pegawai p ON p.id = u.pegawai_id
          WHERE rt.token = :t LIMIT 1"
     );
     $stmt->execute(['t' => $tokenHash]);
     $rt = $stmt->fetch();
 
-    if ($rt && strtotime($rt['expires_at']) > time()) {
+    if ($rt && strtotime($rt['expires_at']) > time() && ($rt['role'] !== 'user' || $rt['status_pegawai'] === 'aktif')) {
         // Token masih berlaku -> login otomatis & geser jam kedaluwarsa
         session_regenerate_id(true);
         $_SESSION['user_id']      = $rt['user_id'];
@@ -39,23 +54,19 @@ if (empty($_SESSION['user_id']) && !empty($_COOKIE[REMEMBER_COOKIE])) {
         $_SESSION['nama_lengkap'] = $rt['nama_lengkap'];
         $_SESSION['role']         = $rt['role'];
         $_SESSION['pegawai_id']   = $rt['pegawai_id'];
+        $_SESSION['mode_sesi']    = 'ingat';
 
         $newExpiry = date('Y-m-d H:i:s', time() + REMEMBER_WINDOW_S);
         $pdo->prepare("UPDATE remember_tokens SET expires_at = :e WHERE id = :id")
             ->execute(['e' => $newExpiry, 'id' => $rt['id']]);
 
-        setcookie(REMEMBER_COOKIE, $_COOKIE[REMEMBER_COOKIE], [
-            'expires'  => time() + REMEMBER_WINDOW_S,
-            'path'     => BASE_URL,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
+        setcookie(REMEMBER_COOKIE, $_COOKIE[REMEMBER_COOKIE], opsiCookieIngat(time() + REMEMBER_WINDOW_S));
     } else {
         // Token sudah kedaluwarsa (atau tidak valid) -> bersihkan
         if ($rt) {
             $pdo->prepare("DELETE FROM remember_tokens WHERE id = :id")->execute(['id' => $rt['id']]);
         }
-        setcookie(REMEMBER_COOKIE, '', ['expires' => time() - 3600, 'path' => BASE_URL]);
+        setcookie(REMEMBER_COOKIE, '', opsiCookieIngat(time() - 3600));
     }
 }
 
@@ -69,12 +80,7 @@ function createRememberToken(PDO $pdo, int $userId): void
             't' => hash('sha256', $token),
             'e' => date('Y-m-d H:i:s', time() + REMEMBER_WINDOW_S),
         ]);
-    setcookie(REMEMBER_COOKIE, $token, [
-        'expires'  => time() + REMEMBER_WINDOW_S,
-        'path'     => BASE_URL,
-        'httponly' => true,
-        'samesite' => 'Lax',
-    ]);
+    setcookie(REMEMBER_COOKIE, $token, opsiCookieIngat(time() + REMEMBER_WINDOW_S));
 }
 
 /** Hapus token "ingat saya" milik device ini (dipanggil saat logout) */
@@ -83,15 +89,131 @@ function forgetRememberToken(PDO $pdo): void
     if (!empty($_COOKIE[REMEMBER_COOKIE])) {
         $pdo->prepare("DELETE FROM remember_tokens WHERE token = :t")
             ->execute(['t' => hash('sha256', $_COOKIE[REMEMBER_COOKIE])]);
-        setcookie(REMEMBER_COOKIE, '', ['expires' => time() - 3600, 'path' => BASE_URL]);
+        setcookie(REMEMBER_COOKIE, '', opsiCookieIngat(time() - 3600));
     }
+}
+
+/** Toleransi setelah sebuah tab menutup dirinya: muat ulang (F5) 4 detik, perpindahan lain (Back/Forward) 2 detik */
+const SESI_BYE_MUAT_ULANG_S = 4;
+const SESI_BYE_LAIN_S       = 2;
+
+function pastikanTabelSesiTab(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS sesi_tab (
+        sid VARCHAR(128) NOT NULL PRIMARY KEY,
+        last_ping INT UNSIGNED NOT NULL,
+        bye_at INT UNSIGNED NOT NULL DEFAULT 0
+    ) ENGINE=InnoDB");
+}
+
+/**
+ * Catat sinyal tab untuk sesi ini.
+ *  'ping' : ada tab yang masih terbuka.
+ *  'bye'  : sebuah tab ditutup. Sinyal hidup dihapus; tab lain yang masih terbuka memulihkannya
+ *           pada ping berikutnya (maksimal 10 detik).
+ */
+function catatSinyalTab(PDO $pdo, string $sid, string $aksi = 'ping'): void
+{
+    pastikanTabelSesiTab($pdo);
+    $now = time();
+    $pdo->prepare("REPLACE INTO sesi_tab (sid, last_ping, bye_at) VALUES (:s, :p, :b)")
+        ->execute(['s' => $sid, 'p' => $aksi === 'bye' ? 0 : $now, 'b' => $aksi === 'bye' ? $now : 0]);
+}
+
+/**
+ * Apakah sesi tanpa "Ingatkan saya" masih punya tab yang hidup? Ya bila ada tab yang mengirim sinyal dalam
+ * SESI_TAB_TENGGANG_S detik terakhir, atau sebuah tab baru saja menutup dirinya (toleransi $toleransiBye detik,
+ * untuk muat ulang dan tombol Back).
+ */
+function sesiTabMasihHidup(PDO $pdo, string $sid, int $toleransiBye): bool
+{
+    try {
+        $st = $pdo->prepare("SELECT last_ping, bye_at FROM sesi_tab WHERE sid = :s");
+        $st->execute(['s' => $sid]);
+    } catch (PDOException $e) {
+        pastikanTabelSesiTab($pdo); // tabel belum ada (instalasi lama)
+        return true;
+    }
+    $row = $st->fetch();
+    if (!$row) return true; // belum ada catatan: sesi baru saja dibuat
+    $now = time();
+    return (int)$row['last_ping'] > $now - SESI_TAB_TENGGANG_S
+        || (int)$row['bye_at'] > $now - $toleransiBye;
+}
+
+/**
+ * Dipanggil di awal setiap halaman. Untuk login TANPA "Ingatkan saya", pengguna dikeluarkan bila tidak ada tab
+ * yang hidup, misalnya tab yang baru dibuka atau dipulihkan lewat Ctrl+Shift+T setelah tab terakhir ditutup.
+ * Keputusan dibuat di server, jadi data di browser (termasuk sessionStorage yang ikut dipulihkan Chrome) tidak berpengaruh.
+ */
+function cekSesiTab(PDO $pdo): void
+{
+    if (($_SESSION['mode_sesi'] ?? 'ingat') !== 'tab') {
+        return;
+    }
+    $header = strtolower(($_SERVER['HTTP_CACHE_CONTROL'] ?? '') . ' ' . ($_SERVER['HTTP_PRAGMA'] ?? ''));
+    $muatUlang = strpos($header, 'max-age=0') !== false || strpos($header, 'no-cache') !== false;
+    try {
+        $hidup = sesiTabMasihHidup($pdo, session_id(), $muatUlang ? SESI_BYE_MUAT_ULANG_S : SESI_BYE_LAIN_S);
+    } catch (Throwable $e) {
+        $hidup = true; // gagal mencatat tidak boleh mengeluarkan pengguna
+    }
+    if (!$hidup) {
+        header('Location: ' . BASE_URL . 'logout.php?otomatis=1');
+        exit;
+    }
+}
+
+/**
+ * Script penjaga sesi untuk login TANPA "Ingatkan saya": tiap tab mengirim sinyal ke ping.php selama
+ * terbuka dan mengirim "bye" saat ditutup. Pengecekannya sendiri ada di cekSesiTab() (server).
+ * Untuk login dengan "Ingatkan saya" fungsi ini tidak mengeluarkan apa pun.
+ */
+function tabGuardScript(): string
+{
+    if (($_SESSION['mode_sesi'] ?? 'ingat') !== 'tab') {
+        return '';
+    }
+    $ping = BASE_URL . 'ping.php';
+    return <<<HTML
+<script>
+(function () {
+  var PING = '{$ping}', pindah = false;
+  function ping() { fetch(PING + '?m=ping', { credentials: 'same-origin', cache: 'no-store' }).catch(function () {}); }
+  ping();
+  setInterval(ping, 10000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') ping(); });
+
+  // Klik atau form di dalam aplikasi berarti pindah halaman, bukan menutup tab
+  function tandaiPindah() { pindah = true; setTimeout(function () { pindah = false; }, 2500); }
+  document.addEventListener('click', function (e) {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (a && a.target !== '_blank' && a.getAttribute('href').charAt(0) !== '#') tandaiPindah();
+  }, true);
+  document.addEventListener('submit', tandaiPindah, true);
+  window.addEventListener('pageshow', function () { pindah = false; });
+  window.addEventListener('pagehide', function (e) {
+    // persisted = halaman disimpan untuk tombol Back, bukan ditutup
+    if (!pindah && !e.persisted && navigator.sendBeacon) navigator.sendBeacon(PING + '?m=bye');
+  });
+})();
+</script>
+HTML;
 }
 
 /** Pastikan user sudah login, jika belum lempar ke halaman login */
 function requireLogin(): void
 {
+    global $pdo;
     if (empty($_SESSION['user_id'])) {
         header('Location: ' . BASE_URL . 'login.php');
+        exit;
+    }
+    cekSesiTab($pdo);
+    // Kata sandi awal (tanggal masuk) atau yang diatur orang lain harus diganti dulu sebelum memakai aplikasi
+    if (!empty($_SESSION['wajib_ganti']) && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'ganti_sandi.php') {
+        header('Location: ' . BASE_URL . 'ganti_sandi.php');
         exit;
     }
 }
@@ -186,6 +308,7 @@ const HARI_KERJA_BULANAN = 26;     // Pembagi untuk potongan per hari tidak masu
 const JAM_KERJA_HARIAN   = 8;      // Pembagi untuk potongan per jam telat
 const ABSEN_BUKA_MENIT   = 5 * 60;   // Pegawai bisa absen mulai 05.00
 const ABSEN_TUTUP_MENIT  = 20 * 60;  // ... sampai 20.00
+const ABSEN_PULANG_BUKA_MENIT = 17 * 60; // Absen pulang baru bisa mulai 17.00 (setelah absen masuk), sampai 20.00
 const JAM_MASUK_STANDAR_MENIT  = 7 * 60 + 30; // Masuk standar 07.30 (setelahnya = telat, sebelumnya = lembur)
 const JAM_PULANG_STANDAR_MENIT = 17 * 60;     // Pulang standar 17.00 (sesudahnya = lembur)
 const FAKTOR_LEMBUR      = 1.5;      // Upah lembur per jam = upah per jam x 1,5
@@ -285,6 +408,13 @@ function formatWaktu(?string $waktu): string
     return $m === null ? '-' : sprintf('%02d:%02d', intdiv($m, 60), $m % 60);
 }
 
+/** Apakah sekarang (WIB) dalam jam absen pulang, 17.00-20.00? */
+function dalamJamPulang(): bool
+{
+    $m = (int)date('G') * 60 + (int)date('i');
+    return $m >= ABSEN_PULANG_BUKA_MENIT && $m <= ABSEN_TUTUP_MENIT;
+}
+
 /** Apakah sekarang (WIB) dalam jam absen pegawai, 05.00-20.00? */
 function dalamJamAbsen(): bool
 {
@@ -312,7 +442,23 @@ function hitungTambahanLembur($gajiPokok, int $menit): float
 
 function ringkasanKosong(): array
 {
-    return ['hadir' => 0, 'sakit' => 0, 'tidak_masuk' => 0, 'telat_menit' => 0, 'lembur_menit' => 0];
+    return ['hadir' => 0, 'sakit' => 0, 'tidak_masuk' => 0, 'cuti' => 0, 'telat_menit' => 0, 'lembur_menit' => 0];
+}
+
+/**
+ * Tanggal cuti pegawai pada bulan dari $tanggal (Y-m-d), atau null bila belum ada.
+ * $kecuali = tanggal yang sedang diedit, tidak dihitung.
+ */
+function cutiBulanIni(PDO $pdo, int $pegawaiId, string $tanggal, ?string $kecuali = null): ?string
+{
+    $awal  = substr($tanggal, 0, 7) . '-01';
+    $akhir = date('Y-m-d', strtotime($awal . ' +1 month'));
+    $stmt = $pdo->prepare("SELECT tanggal FROM absensi WHERE pegawai_id = :p AND status = 'cuti' AND tanggal >= :a AND tanggal < :b ORDER BY tanggal LIMIT 5");
+    $stmt->execute(['p' => $pegawaiId, 'a' => $awal, 'b' => $akhir]);
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $t) {
+        if ($t !== $kecuali) return $t;
+    }
+    return null;
 }
 
 /** Rekap absensi 1 pegawai dalam 1 bulan: hari hadir/sakit/tidak_masuk + total menit telat & lembur */

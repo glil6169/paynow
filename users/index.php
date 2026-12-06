@@ -6,12 +6,10 @@ $pageTitle  = 'Kelola Akun';
 $activeMenu = 'users';
 $me = currentUser();
 
-const MIN_PASSWORD = 6;
-
-/** Di mode demo (DEMO_MODE=1) tiga akun demo dikunci supaya pengunjung lain tidak terkunci keluar */
+/** Di mode demo (DEMO_MODE=1) dua akun demo (admin dan pegawai) dikunci supaya pengunjung lain tidak terkunci keluar */
 function akunDemo(string $username): bool
 {
-    return DEMO_MODE && in_array($username, ['demo_superadmin', 'demo_admin', '2025004505'], true);
+    return DEMO_MODE && in_array($username, ['2021000001', '2025004505'], true);
 }
 const PESAN_AKUN_DEMO = 'Akun demo dikunci dan tidak bisa diubah atau dihapus.';
 
@@ -35,10 +33,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                 $_SESSION['flash_error'] = PESAN_AKUN_DEMO;
             } elseif ($lama['role'] === 'user') {
                 // Akun pegawai: username (NIP) dan nama mengikuti data pegawai, hanya kata sandi yang boleh diubah
-                if (strlen($password) < MIN_PASSWORD) {
-                    $_SESSION['flash_error'] = 'Isi kata sandi baru minimal ' . MIN_PASSWORD . ' karakter.';
+                if ($e = validasiPassword($password)) {
+                    $_SESSION['flash_error'] = $e;
                 } else {
-                    $pdo->prepare("UPDATE users SET password = :p WHERE id = :id")
+                    $pdo->prepare("UPDATE users SET password = :p, wajib_ganti_sandi = 1 WHERE id = :id")
                         ->execute(['p' => password_hash($password, PASSWORD_DEFAULT), 'id' => $id]);
                     $pdo->prepare("DELETE FROM remember_tokens WHERE user_id = :id")->execute(['id' => $id]);
                     logActivity($pdo, 'edit', 'akun', "Mengubah kata sandi akun pegawai '{$lama['username']}'");
@@ -47,11 +45,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
             } elseif (!in_array($role, ['admin', 'super_admin'], true)) {
                 $_SESSION['flash_error'] = 'Akun pegawai dibuat lewat Tambah Akun dengan role Pegawai.';
             } elseif ($username === '' || $nama_lengkap === '') {
-                $_SESSION['flash_error'] = 'Username dan nama wajib diisi.';
+                $_SESSION['flash_error'] = 'NIP dan nama wajib diisi.';
+            } elseif (!preg_match('/^[0-9]{4,20}$/', $username)) {
+                $_SESSION['flash_error'] = 'NIP harus berupa angka (4 sampai 20 digit).';
+            } elseif ($password !== '' && ($e = validasiPassword($password))) {
+                $_SESSION['flash_error'] = $e;
             } else {
                 if ($password !== '') {
-                    $pdo->prepare("UPDATE users SET username=:u, nama_lengkap=:n, role=:r, password=:p WHERE id=:id")
-                        ->execute(['u'=>$username,'n'=>$nama_lengkap,'r'=>$role,'p'=>password_hash($password, PASSWORD_DEFAULT),'id'=>$id]);
+                    // Sandi yang diatur untuk orang lain harus diganti oleh pemiliknya saat login berikutnya
+                    $wajib = ($id !== (int)$me['id']) ? 1 : 0;
+                    $pdo->prepare("UPDATE users SET username=:u, nama_lengkap=:n, role=:r, password=:p, wajib_ganti_sandi=:w WHERE id=:id")
+                        ->execute(['u'=>$username,'n'=>$nama_lengkap,'r'=>$role,'p'=>password_hash($password, PASSWORD_DEFAULT),'w'=>$wajib,'id'=>$id]);
                 } else {
                     $pdo->prepare("UPDATE users SET username=:u, nama_lengkap=:n, role=:r WHERE id=:id")
                         ->execute(['u'=>$username,'n'=>$nama_lengkap,'r'=>$role,'id'=>$id]);
@@ -68,30 +72,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                 $_SESSION['flash_error'] = 'Pilih pegawai aktif untuk akun ini.';
             } elseif (trim((string)$peg['nip']) === '') {
                 $_SESSION['flash_error'] = "Pegawai {$peg['nama']} belum punya NIP. Isi NIP di Data Pegawai dulu.";
-            } elseif (strlen($password) < MIN_PASSWORD) {
-                $_SESSION['flash_error'] = 'Kata sandi minimal ' . MIN_PASSWORD . ' karakter.';
+            } elseif ($e = validasiPassword($password)) {
+                $_SESSION['flash_error'] = $e;
             } else {
                 $ada = $pdo->prepare("SELECT id FROM users WHERE pegawai_id = :p");
                 $ada->execute(['p' => $peg['id']]);
                 if ($ada->fetch()) {
                     $_SESSION['flash_error'] = "Pegawai {$peg['nama']} sudah punya akun.";
                 } else {
-                    $pdo->prepare("INSERT INTO users (username, password, nama_lengkap, role, pegawai_id) VALUES (:u,:p,:n,'user',:pg)")
+                    $pdo->prepare("INSERT INTO users (username, password, nama_lengkap, role, pegawai_id, wajib_ganti_sandi) VALUES (:u,:p,:n,'user',:pg,1)")
                         ->execute(['u' => $peg['nip'], 'p' => password_hash($password, PASSWORD_DEFAULT), 'n' => $peg['nama'], 'pg' => $peg['id']]);
                     logActivity($pdo, 'tambah', 'akun', "Menambahkan akun pegawai '{$peg['nip']}' ({$peg['nama']})");
                     $_SESSION['flash_success'] = "Akun pegawai {$peg['nama']} dibuat. Login dengan NIP {$peg['nip']}.";
                 }
             }
         } elseif (!in_array($role, ['admin', 'super_admin'], true) || $username === '' || $nama_lengkap === '' || $password === '') {
-            $_SESSION['flash_error'] = 'Username, nama, dan password wajib diisi.';
+            $_SESSION['flash_error'] = 'NIP, nama, dan password wajib diisi.';
+        } elseif (!preg_match('/^[0-9]{4,20}$/', $username)) {
+            $_SESSION['flash_error'] = 'NIP harus berupa angka (4 sampai 20 digit).';
+        } elseif ($e = validasiPassword($password)) {
+            $_SESSION['flash_error'] = $e;
         } else {
-            $pdo->prepare("INSERT INTO users (username, password, nama_lengkap, role) VALUES (:u,:p,:n,:r)")
+            $pdo->prepare("INSERT INTO users (username, password, nama_lengkap, role, wajib_ganti_sandi) VALUES (:u,:p,:n,:r,1)")
                 ->execute(['u'=>$username,'p'=>password_hash($password, PASSWORD_DEFAULT),'n'=>$nama_lengkap,'r'=>$role]);
             logActivity($pdo, 'tambah', 'akun', "Menambahkan akun baru '$username' ($role)");
             $_SESSION['flash_success'] = 'Akun berhasil ditambahkan.';
         }
     } catch (PDOException $e) {
-        $_SESSION['flash_error'] = 'Gagal menyimpan, kemungkinan username sudah dipakai.';
+        $_SESSION['flash_error'] = 'Gagal menyimpan, kemungkinan NIP sudah dipakai.';
     }
     header('Location: index.php');
     exit;
@@ -112,11 +120,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['re
         $_SESSION['flash_error'] = PESAN_AKUN_DEMO;
     } elseif ($_POST['aksi'] === 'reset') {
         $baru = $_POST['password'] ?? '';
-        if (strlen($baru) < MIN_PASSWORD) {
-            $_SESSION['flash_error'] = 'Kata sandi baru minimal ' . MIN_PASSWORD . ' karakter.';
+        if ($e = validasiPassword($baru)) {
+            $_SESSION['flash_error'] = $e;
         } else {
             $pdo->beginTransaction();
-            $pdo->prepare("UPDATE users SET password = :p WHERE id = :id")
+            $pdo->prepare("UPDATE users SET password = :p, wajib_ganti_sandi = 1 WHERE id = :id")
                 ->execute(['p' => password_hash($baru, PASSWORD_DEFAULT), 'id' => $req['user_id']]);
             $pdo->prepare("DELETE FROM remember_tokens WHERE user_id = :id")->execute(['id' => $req['user_id']]);
             $pdo->prepare("UPDATE password_requests SET status = 'selesai', handled_at = NOW(), handled_by = :me WHERE id = :id")
@@ -130,6 +138,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['re
             ->execute(['me' => $me['id'], 'id' => $req['id']]);
         logActivity($pdo, 'edit', 'akun', "Mengabaikan permintaan ganti kata sandi '{$req['username']}'");
         $_SESSION['flash_success'] = 'Permintaan diabaikan.';
+    }
+    header('Location: index.php');
+    exit;
+}
+
+// ---- BUKA LOCKDOWN / HAPUS JEDA LOGIN ----
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'buka_kunci') {
+    $nip = trim($_POST['username'] ?? '');
+    if (!csrfCek()) {
+        $_SESSION['flash_error'] = 'Sesi formulir tidak valid. Muat ulang halaman lalu coba lagi.';
+    } elseif ($nip === '') {
+        $_SESSION['flash_error'] = 'NIP tidak valid.';
+    } else {
+        kunciLoginReset($pdo, $nip);
+        logActivity($pdo, 'edit', 'akun', "Membuka lockdown login akun '$nip'");
+        $_SESSION['flash_success'] = "Lockdown akun $nip dibuka. Pemilik akun bisa mencoba login lagi.";
     }
     header('Location: index.php');
     exit;
@@ -157,6 +181,12 @@ if (isset($_GET['hapus'])) {
 $daftarUser = $pdo->query("SELECT u.*, p.nip FROM users u LEFT JOIN pegawai p ON p.id = u.pegawai_id
     ORDER BY FIELD(u.role,'super_admin','admin','user'), u.nama_lengkap ASC")->fetchAll();
 
+$kunciMap = [];
+foreach ($pdo->query("SELECT username, terkunci, kunci_sampai, jumlah_cooldown FROM login_kunci WHERE terkunci = 1 OR kunci_sampai > " . time())->fetchAll() as $k) {
+    $kunciMap[$k['username']] = $k;
+}
+$daftarTerkunci = array_values(array_filter($daftarUser, fn($u) => isset($kunciMap[$u['username']]) && (int)$kunciMap[$u['username']]['terkunci'] === 1));
+
 $daftarRequest = $pdo->query("SELECT r.id, r.created_at, u.username, u.nama_lengkap
     FROM password_requests r JOIN users u ON u.id = r.user_id
     WHERE r.status = 'menunggu' ORDER BY r.created_at ASC")->fetchAll();
@@ -179,6 +209,38 @@ require_once __DIR__ . '/../includes/header.php';
   <div class="alert alert-danger alert-dismissible fade show" role="alert"><?= htmlspecialchars($_SESSION['flash_error']); unset($_SESSION['flash_error']); ?><button class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button></div>
 <?php endif; ?>
 
+<?php if ($daftarTerkunci): ?>
+<div class="card border-danger mb-4" id="akunTerkunci">
+  <div class="card-body">
+    <h5 class="mb-1"><i class="bi bi-lock-fill text-danger" aria-hidden="true"></i>
+      Akun terkunci (lockdown) <span class="badge bg-danger"><?= count($daftarTerkunci) ?></span></h5>
+    <p class="small text-muted mb-3">Akun ini gagal login 15 kali (3 kali jeda). Pastikan pemiliknya benar, lalu buka lockdown agar bisa login lagi.</p>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead><tr><th>Nama</th><th>NIP</th><th>Peran</th><th class="text-end">Aksi</th></tr></thead>
+        <tbody>
+        <?php foreach ($daftarTerkunci as $t): ?>
+          <tr>
+            <td class="fw-semibold"><?= htmlspecialchars($t['nama_lengkap']) ?></td>
+            <td class="font-monospace"><?= htmlspecialchars($t['username']) ?></td>
+            <td><span class="badge <?= $labelRole[$t['role']][1] ?>"><?= $labelRole[$t['role']][0] ?></span></td>
+            <td class="text-end">
+              <form method="post" class="d-inline" data-konfirmasi="Pemilik akun ini bisa mencoba login lagi:" data-nama="<?= htmlspecialchars($t['nama_lengkap']) ?>" data-judul="Buka lockdown akun?" data-tipe="peringatan" data-ikon="bi-unlock" data-ok="Ya, buka lockdown" data-batal="Batal" data-memuat="Membuka..." data-detail="Hitungan percobaan gagal diulang dari nol|Ubah kata sandi akun bila Anda curiga ada yang menebak">
+                <?= csrfField() ?>
+                <input type="hidden" name="aksi" value="buka_kunci">
+                <input type="hidden" name="username" value="<?= htmlspecialchars($t['username']) ?>">
+                <button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-unlock" aria-hidden="true"></i> Buka lockdown</button>
+              </form>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<?php endif; ?>
+
 <?php if ($daftarRequest): ?>
 <div class="card border-warning mb-4" id="permintaanSandi">
   <div class="card-body">
@@ -199,7 +261,7 @@ require_once __DIR__ . '/../includes/header.php';
                 data-id="<?= (int)$r['id'] ?>" data-nama="<?= htmlspecialchars($r['nama_lengkap']) ?>" data-nip="<?= htmlspecialchars($r['username']) ?>">
                 <i class="bi bi-key" aria-hidden="true"></i> Atur kata sandi
               </button>
-              <form method="post" class="d-inline" onsubmit="return confirm('Abaikan permintaan ini?')">
+              <form method="post" class="d-inline" data-konfirmasi="Permintaan reset kata sandi ini akan dihapus dari daftar. Pengguna bisa mengajukan lagi nanti." data-judul="Abaikan permintaan?" data-tipe="peringatan" data-ikon="bi-eye-slash" data-ok="Ya, abaikan" data-batal="Batal">
                 <input type="hidden" name="aksi" value="abaikan">
                 <input type="hidden" name="request_id" value="<?= (int)$r['id'] ?>">
                 <button type="submit" class="btn btn-sm btn-outline-secondary">Abaikan</button>
@@ -224,13 +286,25 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
     <div class="table-responsive">
       <table class="table align-middle">
-        <thead><tr><th>Nama</th><th>Username / NIP</th><th>Role</th><th>Dibuat</th><th class="text-end">Aksi</th></tr></thead>
+        <thead><tr><th>Nama</th><th>NIP</th><th>Role</th><th>Status</th><th>Dibuat</th><th class="text-end">Aksi</th></tr></thead>
         <tbody>
         <?php foreach ($daftarUser as $u): [$lbl, $kls] = $labelRole[$u['role']]; ?>
           <tr>
             <td class="fw-semibold"><?= htmlspecialchars($u['nama_lengkap']) ?><?= $u['id']==$me['id'] ? ' <span class="badge bg-light text-dark border">Anda</span>' : '' ?></td>
             <td><?= htmlspecialchars($u['username']) ?></td>
             <td><span class="badge <?= $kls ?>"><?= $lbl ?></span></td>
+            <td>
+              <?php $kk = $kunciMap[$u['username']] ?? null; ?>
+              <?php if ($kk && (int)$kk['terkunci'] === 1): ?>
+                <span class="badge bg-danger"><i class="bi bi-lock-fill" aria-hidden="true"></i> Terkunci</span>
+              <?php elseif ($kk): ?>
+                <span class="badge bg-warning text-dark">Jeda login</span>
+              <?php elseif (!empty($u['wajib_ganti_sandi'])): ?>
+                <span class="badge bg-light text-dark border">Belum ganti sandi</span>
+              <?php else: ?>
+                <span class="badge bg-success-subtle text-success-emphasis">Normal</span>
+              <?php endif; ?>
+            </td>
             <td><?= date('d M Y', strtotime($u['created_at'])) ?></td>
             <td class="text-end">
               <button class="btn btn-sm btn-outline-warning" onclick='bukaEdit(<?= json_encode(['id'=>$u['id'],'nama_lengkap'=>$u['nama_lengkap'],'username'=>$u['username'],'role'=>$u['role']], JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'
@@ -239,7 +313,7 @@ require_once __DIR__ . '/../includes/header.php';
               </button>
               <?php if ($u['id'] != $me['id']): ?>
               <a class="btn btn-sm btn-outline-danger" href="index.php?hapus=<?= $u['id'] ?>"
-                 onclick="return confirm('Hapus akun ini?')" title="Hapus akun" aria-label="Hapus akun <?= htmlspecialchars($u['nama_lengkap']) ?>">
+                 data-konfirmasi="Akun ini akan dihapus dan tidak bisa login lagi:" data-nama="<?= htmlspecialchars($u['nama_lengkap']) ?>" data-judul="Hapus akun ini?" data-tipe="bahaya" data-ok="Ya, hapus akun" data-batal="Batal" data-memuat="Menghapus..." data-detail="Tindakan ini tidak bisa dibatalkan|Data pegawai tidak ikut terhapus" title="Hapus akun" aria-label="Hapus akun <?= htmlspecialchars($u['nama_lengkap']) ?>">
                 <i class="bi bi-trash"></i>
               </a>
               <?php endif; ?>
@@ -289,14 +363,15 @@ require_once __DIR__ . '/../includes/header.php';
             <input type="text" class="form-control" name="nama_lengkap" id="f_nama">
           </div>
           <div class="mb-3">
-            <label class="form-label" for="f_username">Username</label>
-            <input type="text" class="form-control" name="username" id="f_username">
+            <label class="form-label" for="f_username">NIP</label>
+            <input type="text" class="form-control" name="username" id="f_username" inputmode="numeric" pattern="[0-9]{4,20}" maxlength="20" title="NIP terdiri dari angka">
           </div>
         </div>
         <div class="alert alert-light border small" id="infoPegawai" hidden></div>
         <div class="mb-3">
           <label class="form-label" for="f_password">Kata sandi <span class="text-muted small" id="passHint"></span></label>
-          <input type="password" class="form-control" name="password" id="f_password" autocomplete="new-password">
+          <input type="password" class="form-control" name="password" id="f_password" autocomplete="new-password" minlength="8" pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}" title="<?= PASSWORD_ATURAN ?>">
+          <div class="form-text"><?= PASSWORD_ATURAN ?></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -320,8 +395,9 @@ require_once __DIR__ . '/../includes/header.php';
       <div class="modal-body">
         <p class="mb-3">Pegawai: <strong id="r_nama"></strong> (NIP <span id="r_nip" class="font-monospace"></span>)</p>
         <label class="form-label" for="r_password">Kata sandi baru</label>
-        <input type="text" class="form-control" name="password" id="r_password" minlength="<?= MIN_PASSWORD ?>" required autocomplete="off">
-        <div class="form-text">Minimal <?= MIN_PASSWORD ?> karakter. Sampaikan langsung kepada pegawai setelah disimpan.</div>
+        <input type="text" class="form-control" name="password" id="r_password" minlength="8" pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}" title="<?= PASSWORD_ATURAN ?>" required autocomplete="off">
+        <div class="form-text"><?= PASSWORD_ATURAN ?> Pegawai wajib menggantinya saat login.</div>
+        <div class="form-text"><?= PASSWORD_ATURAN ?> Sampaikan langsung kepada pegawai. Mereka wajib menggantinya saat login pertama.</div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>

@@ -64,7 +64,7 @@ foreach ($headers as $h) {
 }
 $sheet->getStyle('A' . $headerRow . ':W' . $headerRow)->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
 $sheet->getStyle('A' . $headerRow . ':W' . $headerRow)->getFill()
-    ->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('4F46E5');
+    ->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('6D2FE0');
 
 $row = $headerRow + 1;
 $no = 1;

@@ -21,6 +21,7 @@ $statusInfo = [
     'hadir'       => ['label' => 'Hadir',       'ikon' => 'bi-check-circle-fill', 'kode' => 'H'],
     'sakit'       => ['label' => 'Sakit',       'ikon' => 'bi-thermometer-half',  'kode' => 'S'],
     'tidak_masuk' => ['label' => 'Tidak Masuk', 'ikon' => 'bi-x-circle-fill',     'kode' => 'TM'],
+    'cuti'        => ['label' => 'Cuti',        'ikon' => 'bi-calendar2-heart',   'kode' => 'C'],
 ];
 
 // Format lampiran yang diterima. 'cek' = daftar MIME yang boleh menurut isi file (null = hanya cek ekstensi)
@@ -355,12 +356,16 @@ if ($idSakit) {
 
 // Potongan HTML <option> per status terpilih (dibuat sekali, dipakai ribuan sel)
 $opsiStatus = [];
-foreach (['' => '', 'hadir' => '', 'sakit' => '', 'tidak_masuk' => ''] as $dipilih => $_) {
-    $h = '<option value=""' . ($dipilih === '' ? ' selected' : '') . '>&ndash;</option>';
-    foreach ($statusInfo as $kode => $si) {
-        $h .= '<option value="' . $kode . '"' . ($dipilih === $kode ? ' selected' : '') . '>' . $si['kode'] . '</option>';
+// Opsi C dibuat terpisah: dimatikan untuk pegawai yang jatah cutinya bulan ini sudah dipakai di tanggal lain
+foreach (['' => '', 'hadir' => '', 'sakit' => '', 'tidak_masuk' => '', 'cuti' => ''] as $dipilih => $_) {
+    foreach ([false, true] as $cutiHabis) {
+        $h = '<option value=""' . ($dipilih === '' ? ' selected' : '') . '>&ndash;</option>';
+        foreach ($statusInfo as $kode => $si) {
+            $mati = ($kode === 'cuti' && $cutiHabis && $dipilih !== 'cuti') ? ' disabled' : '';
+            $h .= '<option value="' . $kode . '"' . ($dipilih === $kode ? ' selected' : '') . $mati . '>' . $si['kode'] . '</option>';
+        }
+        $opsiStatus[$dipilih . '|' . ($cutiHabis ? 1 : 0)] = $h;
     }
-    $opsiStatus[$dipilih] = $h;
 }
 
 require_once __DIR__ . '/../includes/header.php';
@@ -396,7 +401,7 @@ require_once __DIR__ . '/../includes/header.php';
           </select>
         </form>
         <?php if (!$bulanBelumTerjadi): ?>
-          <form method="post" onsubmit="return confirm('Isi semua sel KOSONG pada hari kerja (Senin-Jumat) sampai hari ini sebagai HADIR untuk <?= e($namaBulan[$filterBulan]) ?> <?= $filterTahun ?>? Sel yang sudah terisi tidak diubah.')">
+          <form method="post" data-konfirmasi="Semua sel kosong pada hari kerja (Senin sampai Jumat) sampai hari ini diisi HADIR untuk <?= e($namaBulan[$filterBulan]) ?> <?= $filterTahun ?>." data-judul="Isi hari kerja kosong?" data-tipe="peringatan" data-ikon="bi-check2-all" data-ok="Ya, isi Hadir" data-batal="Batal" data-memuat="Mengisi..." data-detail="Sel yang sudah terisi tidak diubah">
             <input type="hidden" name="aksi" value="hadir_bulan">
             <input type="hidden" name="bulan" value="<?= $filterBulan ?>">
             <input type="hidden" name="tahun" value="<?= $filterTahun ?>">
@@ -413,6 +418,7 @@ require_once __DIR__ . '/../includes/header.php';
         <span><b class="lg-h">H</b> Hadir</span>
         <span><b class="lg-s">S</b> Sakit</span>
         <span><b class="lg-tm">TM</b> Tidak Masuk</span>
+        <span><b class="lg-c">C</b> Cuti (1x/bulan)</span>
         <span class="text-muted">Akhir pekan berlatar abu-abu. Telat dan lembur dihitung otomatis dari jam absen pegawai (masuk 07.30, pulang 17.00).</span>
       </div>
       <div class="simpan-status" id="statusSimpan" role="status" aria-live="polite"></div>
@@ -436,16 +442,17 @@ require_once __DIR__ . '/../includes/header.php';
             <th scope="col" class="sum" title="Jumlah hari hadir">H</th>
             <th scope="col" class="sum" title="Jumlah hari sakit">S</th>
             <th scope="col" class="sum" title="Jumlah hari tidak masuk">TM</th>
+            <th scope="col" class="sum" title="Jumlah hari cuti">C</th>
             <th scope="col" class="sum" style="min-width:64px;" title="Total telat sebulan (jam:menit)">Telat<small>j:mm</small></th>
             <th scope="col" class="sum" style="min-width:64px;" title="Total lembur sebulan (jam:menit)">Lembur<small>j:mm</small></th>
           </tr>
         </thead>
         <tbody>
         <?php if (empty($pegawaiList)): ?>
-          <tr><td colspan="<?= $jumlahHari + 6 ?>" class="text-center text-muted py-4">Belum ada pegawai aktif pada bulan ini.</td></tr>
+          <tr><td colspan="<?= $jumlahHari + 7 ?>" class="text-center text-muted py-4">Belum ada pegawai aktif pada bulan ini.</td></tr>
         <?php endif; ?>
         <?php foreach ($pegawaiList as $p):
-          $hitung = ['hadir' => 0, 'sakit' => 0, 'tidak_masuk' => 0];
+          $hitung = ['hadir' => 0, 'sakit' => 0, 'tidak_masuk' => 0, 'cuti' => 0];
           foreach (($grid[$p['id']] ?? []) as $st) { $hitung[$st]++; }
           $totTelat = 0; $totLembur = 0;
           foreach (($waktuData[$p['id']] ?? []) as $w) { $totTelat += $w['telat']; $totLembur += $w['lembur']; } ?>
@@ -462,7 +469,7 @@ require_once __DIR__ . '/../includes/header.php';
               <td class="c <?= $n >= 6 ? 'wk' : '' ?>">
                 <div class="cw">
                   <select class="sel s-<?= $st !== '' ? $st : 'kosong' ?>" data-pid="<?= (int)$p['id'] ?>" data-tgl="<?= $tgl ?>" data-prev="<?= $st ?>"
-                    aria-label="Status <?= e($p['nama']) ?> tanggal <?= $d ?>" <?= $st !== '' ? 'title="' . e($statusInfo[$st]['label']) . '"' : '' ?> <?= $nonaktif ? 'disabled' : '' ?>><?= $opsiStatus[$st] ?></select>
+                    aria-label="Status <?= e($p['nama']) ?> tanggal <?= $d ?>" <?= $st !== '' ? 'title="' . e($statusInfo[$st]['label']) . '"' : '' ?> <?= $nonaktif ? 'disabled' : '' ?>><?= $opsiStatus[$st . '|' . ($hitung['cuti'] > 0 ? 1 : 0)] ?></select>
                   <?php if ($st === 'sakit'): ?>
                     <button type="button" class="cell-detail cell-sakit" data-pid="<?= (int)$p['id'] ?>" data-tgl="<?= $tgl ?>" title="Lihat keterangan dan bukti sakit" aria-label="Keterangan sakit <?= e($p['nama']) ?> tanggal <?= $d ?>"><i class="bi bi-paperclip" aria-hidden="true"></i></button>
                   <?php elseif ($st === 'hadir'): $w = $waktuData[$p['id']][$tgl] ?? ['masuk'=>'','pulang'=>'','telat'=>0,'lembur'=>0]; ?>
@@ -476,11 +483,12 @@ require_once __DIR__ . '/../includes/header.php';
             <td class="sum sum-h"><?= $hitung['hadir'] ?></td>
             <td class="sum sum-s"><?= $hitung['sakit'] ?></td>
             <td class="sum sum-tm"><?= $hitung['tidak_masuk'] ?></td>
+            <td class="sum sum-c"><?= $hitung['cuti'] ?></td>
             <td class="sum sum-telat"><?= formatJamMenit($totTelat) ?></td>
             <td class="sum sum-lembur"><?= formatJamMenit($totLembur) ?></td>
           </tr>
         <?php endforeach; ?>
-        <tr id="barisKosongCari" hidden><td colspan="<?= $jumlahHari + 6 ?>" class="text-center text-muted py-4">Tidak ada pegawai yang cocok.</td></tr>
+        <tr id="barisKosongCari" hidden><td colspan="<?= $jumlahHari + 7 ?>" class="text-center text-muted py-4">Tidak ada pegawai yang cocok.</td></tr>
         </tbody>
       </table>
     </div>
@@ -646,7 +654,7 @@ require_once __DIR__ . '/../includes/header.php';
   const HARI_INI = <?= json_encode($hariIni) ?>;
   const DATA_WAKTU = <?= json_encode((object)$waktuData) ?>;
   const DATA_SAKIT = <?= json_encode((object)$sakitData, JSON_UNESCAPED_UNICODE) ?>;
-  const NAMA_STATUS = { hadir: 'Hadir', sakit: 'Sakit', tidak_masuk: 'Tidak Masuk' };
+  const NAMA_STATUS = { hadir: 'Hadir', sakit: 'Sakit', tidak_masuk: 'Tidak Masuk', cuti: 'Cuti' };
 
   const live = document.getElementById('statusSimpan');
   function pesan(teks, jenis) { live.textContent = teks; live.className = 'simpan-status ' + (jenis || ''); }
@@ -676,11 +684,17 @@ require_once __DIR__ . '/../includes/header.php';
   }
 
   function hitungBaris(tr) {
-    const hitung = { hadir: 0, sakit: 0, tidak_masuk: 0 };
+    const hitung = { hadir: 0, sakit: 0, tidak_masuk: 0, cuti: 0 };
     tr.querySelectorAll('.sel').forEach(s => { if (s.value) hitung[s.value]++; });
     tr.querySelector('.sum-h').textContent = hitung.hadir;
     tr.querySelector('.sum-s').textContent = hitung.sakit;
     tr.querySelector('.sum-tm').textContent = hitung.tidak_masuk;
+    tr.querySelector('.sum-c').textContent = hitung.cuti;
+    // Jatah cuti 1x/bulan: matikan opsi C di sel lain bila sudah ada cuti
+    tr.querySelectorAll('.sel').forEach(s => {
+      const o = s.querySelector('option[value="cuti"]');
+      if (o) o.disabled = hitung.cuti > 0 && s.value !== 'cuti';
+    });
     let telat = 0, lembur = 0;
     Object.values(DATA_WAKTU[tr.dataset.pid] || {}).forEach(w => { telat += w.telat; lembur += w.lembur; });
     tr.querySelector('.sum-telat').textContent = fmtMenit(telat);
@@ -721,11 +735,11 @@ require_once __DIR__ . '/../includes/header.php';
     if (baru === 'sakit') { bukaModalSakit(sel); return; }
 
     if (prev === 'sakit' && adaDataSakit(pid, tgl) &&
-        !confirm('Keterangan dan lampiran bukti sakit pada tanggal ini akan dihapus. Lanjutkan?')) {
+        !(await PS.konfirmasi({ judul: 'Ubah status Sakit?', pesan: 'Keterangan dan lampiran bukti sakit pada tanggal ini akan dihapus.', tipe: 'peringatan', ok: 'Ya, lanjutkan', batal: 'Batal' }))) {
       sel.value = prev; warna(sel); return;
     }
     if (prev === 'hadir' && adaDataWaktu(pid, tgl) &&
-        !confirm('Jam masuk, jam pulang, telat, dan lembur pada tanggal ini akan dihapus. Lanjutkan?')) {
+        !(await PS.konfirmasi({ judul: 'Ubah status Hadir?', pesan: 'Jam masuk, jam pulang, telat, dan lembur pada tanggal ini akan dihapus.', tipe: 'peringatan', ok: 'Ya, lanjutkan', batal: 'Batal' }))) {
       sel.value = prev; warna(sel); return;
     }
     const j = await kirim({ aksi: 'set_status', pegawai_id: pid, tanggal: tgl, status: baru });

@@ -1,7 +1,7 @@
 <?php
 /**
  * Simpan perubahan satu sel di tabel absensi (dipanggil lewat fetch dari absensi/index.php).
- *   aksi=set_status : pegawai_id, tanggal, status ('' = kosongkan, 'hadir', 'tidak_masuk')
+ *   aksi=set_status : pegawai_id, tanggal, status ('' = kosongkan, 'hadir', 'tidak_masuk', 'cuti')
  *                     Status 'sakit' TIDAK lewat sini karena wajib keterangan/bukti (pakai form di halaman absensi).
  *   aksi=set_waktu  : pegawai_id, tanggal, jam_masuk, jam_pulang, telat (j:mm), lembur (j:mm). Hanya untuk tanggal sebelum hari ini.
  */
@@ -46,8 +46,14 @@ try {
         if ($status === 'sakit') {
             keluar(false, ['error' => 'Status Sakit harus diisi lewat form keterangan.'], 422);
         }
-        if (!in_array($status, ['', 'hadir', 'tidak_masuk'], true)) {
+        if (!in_array($status, ['', 'hadir', 'tidak_masuk', 'cuti'], true)) {
             keluar(false, ['error' => 'Status tidak valid.'], 422);
+        }
+        if ($status === 'cuti') {
+            $sudah = cutiBulanIni($pdo, $pegawaiId, $tanggal, $tanggal);
+            if ($sudah !== null) {
+                keluar(false, ['error' => 'Jatah cuti bulan ini sudah dipakai pada tanggal ' . date('d-m-Y', strtotime($sudah)) . '.'], 422);
+            }
         }
 
         $stmt = $pdo->prepare("SELECT id, status FROM absensi WHERE pegawai_id = :p AND tanggal = :t");
@@ -81,7 +87,7 @@ try {
         foreach ($fileHapus as $nf) {
             @unlink($uploadDir . basename($nf));
         }
-        $label = ['' => 'dikosongkan', 'hadir' => 'Hadir', 'tidak_masuk' => 'Tidak Masuk'][$status];
+        $label = ['' => 'dikosongkan', 'hadir' => 'Hadir', 'tidak_masuk' => 'Tidak Masuk', 'cuti' => 'Cuti'][$status];
         logActivity($pdo, $status === '' ? 'hapus' : ($lama ? 'edit' : 'tambah'), 'absensi',
             "Absensi {$pegawai['nama']} tanggal $tanggal: $label");
         keluar(true, ['status' => $status]);

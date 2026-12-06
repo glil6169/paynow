@@ -191,7 +191,7 @@ $pdf->SetTextColor(120, 120, 120);
 $pdf->Cell($labelW, 6, t('Kehadiran'), 0, 0);
 $pdf->SetFont('Helvetica', '', 9);
 $pdf->SetTextColor(30, 30, 30);
-$pdf->Cell(0, 6, ': ' . t("Hadir {$abs['hadir']} hari   |   Sakit {$abs['sakit']} hari   |   Tidak masuk {$abs['tidak_masuk']} hari   |   Telat " . formatJamMenit((int)$g['telat_menit']) . "   |   Lembur " . formatJamMenit((int)$g['lembur_menit'])), 0, 1);
+$pdf->Cell(0, 6, ': ' . t("Hadir {$abs['hadir']} hari   |   Sakit {$abs['sakit']} hari   |   Tidak masuk {$abs['tidak_masuk']} hari   |   Cuti {$abs['cuti']} hari   |   Telat " . formatJamMenit((int)$g['telat_menit']) . "   |   Lembur " . formatJamMenit((int)$g['lembur_menit'])), 0, 1);
 
 $pdf->Ln(6);
 

@@ -35,7 +35,7 @@ function parseTanggalExcel($v): ?string
     return null;
 }
 
-$petaStatus = ['hadir' => 'hadir', 'sakit' => 'sakit', 'tidak masuk' => 'tidak_masuk', 'tidakmasuk' => 'tidak_masuk', 'alpa' => 'tidak_masuk', 'alpha' => 'tidak_masuk'];
+$petaStatus = ['hadir' => 'hadir', 'sakit' => 'sakit', 'tidak masuk' => 'tidak_masuk', 'tidakmasuk' => 'tidak_masuk', 'alpa' => 'tidak_masuk', 'alpha' => 'tidak_masuk', 'cuti' => 'cuti'];
 $uploadDir  = __DIR__ . '/../assets/uploads/absensi/';
 $hariIni    = date('Y-m-d');
 
@@ -79,6 +79,12 @@ try {
         $peg = $cachePegawai[$nik];
         if (!$peg) { $masalah[] = "Baris $baris: NIK $nik tidak ditemukan atau pegawai nonaktif"; continue; }
         if (!empty($peg['tanggal_masuk']) && $peg['tanggal_masuk'] > $tanggal) { $masalah[] = "Baris $baris: tanggal $tanggal sebelum tanggal masuk pegawai"; continue; }
+
+        if ($status === 'cuti') {
+            // 1 kali per bulan: cek ke database (termasuk baris yang baru diimpor di transaksi ini)
+            $cutiLain = cutiBulanIni($pdo, (int)$peg['id'], $tanggal, $tanggal);
+            if ($cutiLain !== null) { $masalah[] = "Baris $baris: jatah cuti {$nik} bulan itu sudah dipakai pada $cutiLain"; continue; }
+        }
 
         $ket = trim((string)($r[6] ?? ''));
         if (mb_strlen($ket) > 1000) { $masalah[] = "Baris $baris: keterangan lebih dari 1000 karakter"; continue; }

@@ -8,12 +8,22 @@ Kompatibel dengan PHP 8.1.10 di Laragon.
 > instalasi yang sudah ada tidak perlu mengubah path/BASE_URL. Yang berubah
 > hanya nama tampilan aplikasi menjadi **PayNow**.
 
+## 0a. Aturan Login dan Absensi (terbaru)
+
+- **Ingatkan saya dicentang:** pengguna tetap masuk setelah tab atau browser ditutup, sampai menekan **Keluar**.
+- **Tidak dicentang:** saat tab terakhir ditutup, pengguna keluar otomatis dan harus login lagi. Tab baru, atau tab yang dipulihkan
+  lewat Ctrl+Shift+T setelah lewat sekitar 2 detik, diarahkan ke halaman login. Keputusannya dibuat di server (`cekSesiTab()` di
+  `includes/auth.php`) berdasarkan sinyal dari `ping.php` dan tabel `sesi_tab` (dibuat otomatis).
+- **Absen masuk:** 05.00 sampai 20.00. **Absen pulang:** hanya sesudah absen masuk, pukul 17.00 sampai 20.00.
+- **Lembur:** menit sebelum 07.30 ditambah menit sesudah 17.00. Masuk 07.30 dan pulang 17.00 tidak mendapat lembur.
+- Logo ada di `assets/img/`. Warna tema ada di bagian atas `assets/css/style.css` (`--brand-*`).
+
 ## 0. Landing Page, Akun Demo, dan Deploy
 
 - `index.php` sekarang landing page (deskripsi Employee Space's dan PayNow). Dashboard admin pindah ke `dashboard.php`.
   Setelah **Keluar**, pengguna kembali ke landing page.
-- `demo_data.sql` berisi 3 akun demo, 7 pegawai, absensi Sep-Nov 2026, dan gaji Sep-Okt 2026. Jalankan **setelah** `database.sql`:
-  `demo_superadmin` / `Demo@2026`, `demo_admin` / `Demo@2026`, pegawai `2025004505` / `01-06-2025`.
+- `demo_data.sql` berisi 19 jabatan (CEO, CTO, CFO, COO, manager, ketua tim, dan anggota tim per divisi), 29 pegawai yang masing-masing punya akun login (NIP dan kata sandi tanggal masuk, daftarnya di akhir file), absensi Sep-Nov 2026, dan gaji Sep-Nov 2026. File ini mengosongkan data lama lebih dulu, jadi aman dijalankan ulang. Jalankan **setelah** `database.sql`:
+  admin `2021000001` / `Admin@2026`, pegawai `2025004505` / `Pegawai@2026`. Super admin tidak menjadi akun demo.
 - Variabel lingkungan `DEMO_MODE=1` mengunci akun demo (tidak bisa diubah atau dihapus) dan membuat tombol di landing page
   mengisi form login otomatis. Di Laragon variabel ini tidak perlu diisi.
 - Panduan lengkap deploy ke Vercel ada di **DEPLOY_VERCEL.md**.
@@ -27,11 +37,13 @@ Kompatibel dengan PHP 8.1.10 di Laragon.
 
 ## 2. Membuat & Mengimport Database
 
-> **Hanya ada 1 file database: `database.sql`.** File ini sudah memuat semua fitur
+> **Urutan import: `database.sql` (struktur), lalu `data_awal.sql` (akun Super Admin, Admin, dan 19 jabatan).**
+> Untuk demo publik, import `demo_data.sql` sebagai pengganti `data_awal.sql`.
+> `database.sql` sudah memuat semua fitur
 > (Ingatkan Saya, gaji pokok + tunjangan, cetak slip, NIP, absensi, rekening SeaBank,
 > pajak/BPJS otomatis). File `migration_*.sql` sudah dihapus.
 > **Perhatian:** file ini menghapus lalu membuat ulang semua tabel, jadi data lama di
-> `payroll_db` hilang. Setelah import, buka `install.php` untuk membuat akun login lagi,
+> `payroll_db` hilang. Setelah itu import `data_awal.sql` untuk membuat akun login,
 > lalu isi rekening SeaBank semua pegawai (penggajian ditolak bila rekening kosong).
 
 Ada 2 cara, pilih salah satu:
@@ -90,13 +102,30 @@ Fitur export & import Excel butuh library **PhpOffice/PhpSpreadsheet**. Install 
 > Fitur **cetak Slip Gaji PDF** memakai library **FPDF** yang sudah disertakan
 > langsung di `vendor/fpdf/` (tidak perlu install Composer tambahan).
 
-## 5. Membuat Akun Login Pertama Kali
+## 5. Akun Login Pertama Kali
 
-1. Buka browser, akses: `http://localhost/payroll-app/install.php`
-2. Isi form untuk membuat **1 akun Admin** dan **1 akun Super Admin** (bebas username/password).
-3. Setelah berhasil, halaman `install.php` otomatis terkunci (tidak bisa dipakai lagi
-   selama tabel `users` masih berisi data) — ini untuk keamanan.
-4. Silakan login di `http://localhost/payroll-app/login.php`.
+`install.php` sudah dihapus. Akun pertama dibuat lewat file **`data_awal.sql`** yang Anda import sendiri
+setelah `database.sql`:
+
+| Peran | NIP | Kata sandi awal |
+|---|---|---|
+| Super Admin | `1000000001` | dikirim terpisah |
+| Admin | `1000000002` | dikirim terpisah |
+
+Kedua akun wajib mengganti kata sandi saat login pertama. Mau NIP lain? Ubah nilai `username` di `data_awal.sql`
+sebelum import (angka, 4 sampai 20 digit). Login di `http://localhost/payroll-app/login.php`.
+
+## 5b. Keamanan Login
+
+- **Kebijakan kata sandi:** minimal 8 karakter, memuat huruf besar, huruf kecil, angka, dan simbol.
+- **Kata sandi awal pegawai** (tanggal masuk, `bulan-hari-tahun`) wajib diganti saat login pertama. Kata sandi yang
+  diatur super admin untuk orang lain juga wajib diganti. Semua pengguna bisa mengganti sandi lewat menu **Ganti kata sandi**.
+- **Pembatas percobaan (per NIP):** 5 kali salah = jeda 60 detik. Jeda ke-3 = akun **terkunci (lockdown)**.
+  Hanya Super Admin yang bisa membukanya: menu **Kelola Akun**, bagian "Akun terkunci", tombol **Buka lockdown**.
+  Hitungan gagal dibersihkan bila 24 jam tanpa percobaan baru. NIP yang tidak ada diperlakukan sama, jadi NIP valid tidak bisa ditebak.
+- **Captcha puzzle geser** di halaman login, diverifikasi di server (jawaban tidak dikirim ke browser). Setiap percobaan login
+  butuh puzzle baru. Bisa dipakai dengan keyboard (panah kiri/kanan, lalu Enter).
+- Bila satu-satunya Super Admin ikut terkunci, buka lewat SQL: `DELETE FROM login_kunci WHERE username='1000000001';`
 
 ## 6. Hak Akses Role
 
@@ -116,8 +145,7 @@ Setiap aksi tambah/edit/hapus/import yang dilakukan admin otomatis tercatat
 di tabel `log_aktivitas` dan bisa dilihat Super Admin di menu **Log Aktivitas**.
 
 Menambah akun login baru **hanya bisa dilakukan Super Admin**, lewat menu **Kelola Akun**
-di dalam aplikasi (bukan lagi lewat `install.php`, yang hanya dipakai sekali di awal
-untuk membuat 2 akun pertama).
+di dalam aplikasi.
 
 ## 6b. Fitur "Ingatkan Saya" (Remember Me)
 
@@ -152,7 +180,7 @@ membulatkannya menjadi **Rp 0**.
 
 Menu **Absensi** (khusus Admin) berupa **tabel bulanan**: baris = pegawai, kolom = tanggal. Ganti bulan dan tahun lewat dua dropdown.
 
-- Setiap sel adalah dropdown: **H** (Hadir, hijau), **S** (Sakit, kuning), **TM** (Tidak Masuk, merah), atau kosong.
+- Setiap sel adalah dropdown: **H** (Hadir, hijau), **S** (Sakit, kuning), **TM** (Tidak Masuk, merah), **C** (Cuti, biru), atau kosong.
   Perubahan **tersimpan otomatis**. Tanggal yang belum terjadi dan tanggal sebelum pegawai masuk tidak bisa diubah.
 - Pegawai yang absen sendiri lewat Employee Space's otomatis tercatat **Hadir** dengan jam masuk dan pulangnya.
 - **Telat** dan **Lembur** (kolom di kanan tabel, format jam:menit) dihitung **otomatis** dari jam absen pegawai:
@@ -168,6 +196,13 @@ Menu **Absensi** (khusus Admin) berupa **tabel bulanan**: baris = pegawai, kolom
 - **Export Excel**: semua absensi bulan terpilih (sheet Absensi, termasuk jam masuk/pulang, telat, lembur) plus sheet Rekap.
 - **Import Excel**: membaca kolom NIK, Tanggal, Status, Keterangan. Jam masuk/pulang, telat, dan lembur tidak ikut diimport.
 - Jika upload gagal untuk file besar, naikkan `upload_max_filesize` dan `post_max_size` di `php.ini` Laragon.
+
+## 6e2. Cuti (v13)
+
+- Setiap pegawai mendapat **1 kali cuti per bulan**. Status **C** (biru) ada di dropdown absensi admin.
+- Bila pegawai sudah punya cuti di bulan itu, opsi C di sel lain mati (admin) atau tombol cuti hilang (pegawai). Server juga menolak cuti kedua, termasuk lewat impor Excel.
+- Pegawai mengajukan cuti dari halaman Absensi miliknya, untuk hari ini, selama belum ada absensi hari itu. Cuti tidak memotong gaji dan tidak dihitung telat atau lembur.
+- Database lama: kolom `absensi.status` ditambah nilai `cuti` otomatis saat ada yang login. Database baru sudah memuatnya di `database.sql`.
 
 ## 6f. Rekening SeaBank Pegawai
 
@@ -221,11 +256,12 @@ payroll-app/
 ├── assets/css/style.css     -> styling
 ├── assets/uploads/pegawai/  -> foto pegawai yang diupload
 ├── assets/uploads/absensi/  -> bukti sakit (diblokir dari akses URL langsung)
-├── login.php / logout.php / install.php / 403.php
+├── login.php / logout.php / ganti_sandi.php / captcha.php / 403.php
 ├── index.php                -> landing page
 ├── dashboard.php            -> beranda/dashboard admin & super admin
 ├── api/index.php + vercel.json -> penghubung deploy Vercel
-├── demo_data.sql            -> data dan akun demo
+├── data_awal.sql            -> akun Super Admin, Admin, dan jabatan awal
+├── demo_data.sql            -> data dan akun demo (untuk demo publik)
 ├── pegawai/index.php         -> CRUD data pegawai
 ├── jabatan/index.php         -> CRUD data jabatan
 ├── absensi/index.php         -> tabel absensi bulanan (dropdown) + bukti sakit
@@ -253,5 +289,29 @@ payroll-app/
   (misal "Laporan Juli 2026"), **tidak lagi bernama "Sheet1"**.
 - Import Excel di menu Laporan (khusus Super Admin) mengharuskan file mengikuti
   format kolom hasil export (kolom NIK dipakai untuk mencocokkan data pegawai).
-- Jika ingin reset akun login, hapus semua baris di tabel `users` lalu buka lagi `install.php`.
+- Jika ingin mengembalikan akun awal, import ulang `data_awal.sql`.
 - Semua password disimpan ter-hash (bcrypt via `password_hash()`), aman dari database dump biasa.
+
+## Dialog interaktif
+
+Semua pop up konfirmasi memakai `assets/js/dialog.js` (elemen `<dialog>` bawaan browser). Cara memasang pada tombol atau tautan:
+`data-konfirmasi="pesan" data-judul="Judul" data-tipe="bahaya|peringatan|info" data-ok="Teks tombol" data-nama="Nama item" data-detail="Baris 1|Baris 2" data-ketik="HAPUS"`.
+Dari JavaScript: `await PS.konfirmasi({...})`, `PS.info({...})`, `PS.toast('Pesan', 'sukses')`.
+
+## Login memakai NIP
+
+Semua akun (pegawai, admin, super admin) masuk dengan NIP berupa angka (4 sampai 20 digit). Kolom `users.username` menyimpan NIP itu.
+Akun demo publik: Admin `2021000001` / `Admin@2026`, Pegawai `2025004505` / `Pegawai@2026`. Super admin sengaja tidak ada di demo.
+
+Jika database Anda sudah berisi akun dengan username huruf (misalnya `admin`), ubah ke NIP angka lewat SQL, contoh:
+
+```sql
+UPDATE users SET username='1000000002' WHERE username='admin';
+```
+
+
+## Login (v13)
+
+- Ikon mata di kolom kata sandi menampilkan atau menyembunyikan sandi.
+- Selama sandi tersembunyi (titik-titik), menyalin atau memotong menghasilkan teks terenkripsi (`enc:v1:...`, AES-GCM, kunci acak yang hilang saat halaman ditutup), bukan sandi asli. Saat sandi ditampilkan, salin berjalan normal.
+- Perlindungan ini aktif di browser yang mendukung `-webkit-text-security` (Chrome, Edge, Safari). Browser lain memakai kolom `password` biasa, yang menolak salin sama sekali.

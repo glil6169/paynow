@@ -17,7 +17,7 @@ use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 
 $namaBulan = [1=>'Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-$labelStatus = ['hadir' => 'Hadir', 'sakit' => 'Sakit', 'tidak_masuk' => 'Tidak Masuk'];
+$labelStatus = ['hadir' => 'Hadir', 'sakit' => 'Sakit', 'tidak_masuk' => 'Tidak Masuk', 'cuti' => 'Cuti'];
 
 $mode = (($_GET['mode'] ?? 'harian') === 'bulanan') ? 'bulanan' : 'harian';
 $hariIni = date('Y-m-d');
@@ -64,7 +64,7 @@ $sheet->setCellValue('A1', $judul);
 $sheet->mergeCells('A1:L1');
 $sheet->setCellValue('A2', $periode);
 $sheet->mergeCells('A2:L2');
-$sheet->setCellValue('A3', 'Kolom Status diisi: Hadir / Sakit / Tidak Masuk. Tanggal format YYYY-MM-DD. Sakit wajib diisi Keterangan. Baris dengan Status kosong dilewati saat import.');
+$sheet->setCellValue('A3', 'Kolom Status diisi: Hadir / Sakit / Tidak Masuk / Cuti (maksimal 1 kali per pegawai per bulan). Tanggal format YYYY-MM-DD. Sakit wajib diisi Keterangan. Baris dengan Status kosong dilewati saat import.');
 $sheet->mergeCells('A3:L3');
 $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
 $sheet->getStyle('A3')->getFont()->setItalic(true)->getColor()->setRGB('6B7280');
@@ -78,7 +78,7 @@ $headers = ['No', 'NIK', 'Nama Pegawai', 'Jabatan', 'Tanggal', 'Status', 'Ketera
 $col = 'A';
 foreach ($headers as $h) { $sheet->setCellValue($col++ . '4', $h); }
 $sheet->getStyle('A4:L4')->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
-$sheet->getStyle('A4:L4')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('4F46E5');
+$sheet->getStyle('A4:L4')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('6D2FE0');
 
 $row = 5;
 $no = 1;
@@ -104,8 +104,8 @@ $akhirValidasi = max($row + 200, 300);
 for ($r = 5; $r <= $akhirValidasi; $r++) {
     $v = $sheet->getCell('F' . $r)->getDataValidation();
     $v->setType(DataValidation::TYPE_LIST)->setAllowBlank(true)->setShowDropDown(false)
-      ->setShowErrorMessage(true)->setErrorTitle('Status tidak valid')->setError('Pilih Hadir, Sakit, atau Tidak Masuk.')
-      ->setFormula1('"Hadir,Sakit,Tidak Masuk"');
+      ->setShowErrorMessage(true)->setErrorTitle('Status tidak valid')->setError('Pilih Hadir, Sakit, Tidak Masuk, atau Cuti.')
+      ->setFormula1('"Hadir,Sakit,Tidak Masuk,Cuti"');
 }
 
 foreach (range('A', 'L') as $c) { $sheet->getColumnDimension($c)->setAutoSize(true); }
@@ -117,14 +117,14 @@ if ($mode === 'bulanan') {
     $rk = $spreadsheet->createSheet();
     $rk->setTitle('Rekap');
     $rk->setCellValue('A1', 'REKAP ABSENSI ' . strtoupper($namaBulan[$bulan]) . ' ' . $tahun);
-    $rk->mergeCells('A1:H1');
+    $rk->mergeCells('A1:I1');
     $rk->getStyle('A1')->getFont()->setBold(true)->setSize(14);
     $rk->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-    foreach (['No', 'NIK', 'Nama Pegawai', 'Hadir', 'Sakit', 'Tidak Masuk', 'Telat (j:mm)', 'Lembur (j:mm)'] as $i => $h) {
+    foreach (['No', 'NIK', 'Nama Pegawai', 'Hadir', 'Sakit', 'Tidak Masuk', 'Cuti', 'Telat (j:mm)', 'Lembur (j:mm)'] as $i => $h) {
         $rk->setCellValue(chr(65 + $i) . '3', $h);
     }
-    $rk->getStyle('A3:H3')->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
-    $rk->getStyle('A3:H3')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('4F46E5');
+    $rk->getStyle('A3:I3')->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+    $rk->getStyle('A3:I3')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('6D2FE0');
     $rk->getStyle('B4:B100000')->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
 
     $q = $pdo->query("SELECT id, nik, nama FROM pegawai WHERE status = 'aktif' ORDER BY nama ASC");
@@ -138,11 +138,12 @@ if ($mode === 'bulanan') {
         $rk->setCellValue('D' . $r, $a['hadir']);
         $rk->setCellValue('E' . $r, $a['sakit']);
         $rk->setCellValue('F' . $r, $a['tidak_masuk']);
-        $rk->setCellValue('G' . $r, formatJamMenit($a['telat_menit']));
-        $rk->setCellValue('H' . $r, formatJamMenit($a['lembur_menit']));
+        $rk->setCellValue('G' . $r, $a['cuti']);
+        $rk->setCellValue('H' . $r, formatJamMenit($a['telat_menit']));
+        $rk->setCellValue('I' . $r, formatJamMenit($a['lembur_menit']));
         $r++;
     }
-    foreach (range('A', 'H') as $c) { $rk->getColumnDimension($c)->setAutoSize(true); }
+    foreach (range('A', 'I') as $c) { $rk->getColumnDimension($c)->setAutoSize(true); }
     $spreadsheet->setActiveSheetIndex(0);
 }
 

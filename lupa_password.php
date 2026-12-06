@@ -34,7 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lupa Kata Sandi - Employee Space's</title>
+<link rel="icon" type="image/png" sizes="32x32" href="<?= BASE_URL ?>assets/img/paynow-favicon.png">
+<link rel="apple-touch-icon" href="<?= BASE_URL ?>assets/img/paynow-apple-touch.png">
+<meta name="theme-color" content="#6d2fe0">
+<title>Lupa Kata Sandi - PayNow</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
 <link rel="stylesheet" href="assets/css/style.css">
@@ -43,8 +46,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <div class="login-wrapper">
     <div class="login-card">
       <div class="login-brand">
-        <div class="login-icon"><i class="bi bi-person-workspace" aria-hidden="true"></i></div>
-        <h4 class="mt-2 mb-0">Employee Space's</h4>
+        <a class="login-logos" href="index.php" title="Kembali ke beranda" aria-label="Kembali ke beranda">
+          <img src="<?= BASE_URL ?>assets/img/paynow-192.png" width="84" height="84" alt="Logo PayNow">
+        </a>
+        <h4 class="mt-2 mb-0">PayNow</h4>
         <p class="text-muted mb-0">Lupa kata sandi</p>
       </div>
 

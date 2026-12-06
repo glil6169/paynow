@@ -14,18 +14,22 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Employee Space's dan PayNow - Absensi dan Penggajian Pegawai</title>
-<meta name="description" content="Employee Space's untuk absen dan slip gaji pegawai. PayNow untuk admin mengelola data pegawai, absensi, dan penggajian otomatis.">
+<title>PayNow - Absensi dan Penggajian Pegawai</title>
+<meta name="description" content="PayNow: pegawai absen dan membuka slip gaji sendiri, admin mengelola data pegawai, absensi, dan penggajian otomatis.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/paynow-favicon.png">
+<link rel="apple-touch-icon" href="assets/img/paynow-apple-touch.png">
+<meta name="theme-color" content="#6d2fe0">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
 <style>
   /* ---------- Token: primitif -> semantik ---------- */
   :root {
-    --indigo-50:#eef2ff; --indigo-100:#e0e7ff; --indigo-600:#4f46e5; --indigo-700:#4338ca;
-    --violet-600:#7c3aed;
-    --slate-50:#f8fafc; --slate-200:#e2e8f0; --slate-500:#64748b; --slate-700:#334155; --slate-900:#0f172a;
+    /* Palet dari logo: ungu #6d2fe0 sampai lavender, teks indigo gelap #241378 */
+    --indigo-50:#f3ecff; --indigo-100:#e4d6ff; --indigo-600:#6d2fe0; --indigo-700:#4c1d95;
+    --violet-600:#7c3aed; --violet-800:#5b21b6; --ink:#1e1066;
+    --slate-50:#faf7ff; --slate-200:#e6dcf8; --slate-500:#6b6385; --slate-700:#3b3358; --slate-900:#1e1066;
     --green-100:#dcfce7; --green-700:#15803d; --amber-100:#fef3c7; --amber-700:#b45309; --red-100:#fee2e2; --red-700:#b91c1c;
 
     --c-brand: var(--indigo-600);
@@ -37,10 +41,10 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
     --c-text: var(--slate-900);
     --c-muted: var(--slate-500);
     --c-body: var(--slate-700);
-    --grad: linear-gradient(135deg, var(--c-brand), var(--c-brand-2));
+    --grad: linear-gradient(135deg, var(--violet-800), var(--violet-600));
 
     --radius: 16px;
-    --shadow: 0 1px 2px rgba(15,23,42,.06), 0 12px 32px -12px rgba(79,70,229,.25);
+    --shadow: 0 1px 2px rgba(15,23,42,.06), 0 12px 32px -12px rgba(109,47,224,.25);
     --gutter: clamp(16px, 4vw, 32px);
   }
   *, *::before, *::after { box-sizing: border-box; }
@@ -51,15 +55,15 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
   p { margin:0; }
   a { color:var(--c-brand); }
   .wrap { width:100%; max-width:1120px; margin:0 auto; padding:0 var(--gutter); }
-  :focus-visible { outline:3px solid #a5b4fc; outline-offset:2px; border-radius:6px; }
+  :focus-visible { outline:3px solid #c4a5fb; outline-offset:2px; border-radius:6px; }
 
   /* ---------- Tombol ---------- */
   .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:0 22px;
          border-radius:12px; font:inherit; font-weight:600; text-decoration:none; border:1.5px solid transparent;
          cursor:pointer; transition:transform .15s ease, box-shadow .15s ease, background-color .15s ease; }
   .btn:active { transform:translateY(1px); }
-  .btn-primary { background:var(--grad); color:#fff; box-shadow:0 8px 20px -8px rgba(79,70,229,.7); }
-  .btn-primary:hover { box-shadow:0 12px 24px -8px rgba(79,70,229,.8); color:#fff; }
+  .btn-primary { background:var(--grad); color:#fff; box-shadow:0 8px 20px -8px rgba(109,47,224,.7); }
+  .btn-primary:hover { box-shadow:0 12px 24px -8px rgba(109,47,224,.8); color:#fff; }
   .btn-ghost { background:#fff; color:var(--c-brand-strong); border-color:var(--c-border); }
   .btn-ghost:hover { background:var(--indigo-50); border-color:var(--indigo-100); }
   .btn-sm { min-height:44px; padding:0 16px; font-size:.95rem; }
@@ -69,7 +73,11 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
          border-bottom:1px solid var(--c-border); }
   .nav .wrap { display:flex; align-items:center; justify-content:space-between; min-height:64px; gap:12px; }
   .brand { display:flex; align-items:center; gap:10px; font-weight:800; color:var(--c-text); text-decoration:none; font-size:1.05rem; }
-  .brand-mark { width:34px; height:34px; border-radius:10px; background:var(--grad); color:#fff; display:grid; place-items:center; }
+  .brand-logos { display:flex; }
+  .brand-logos img { width:38px; height:38px; border-radius:10px; box-shadow:0 2px 8px rgba(109,47,224,.25); }
+  .brand-logos img + img { margin-left:6px; }
+  .brand-text { display:none; }
+  @media (min-width:480px) { .brand-text { display:inline; } }
   .nav-links { display:none; gap:4px; }
   .nav-links a { padding:10px 14px; border-radius:10px; color:var(--c-body); text-decoration:none; font-weight:500; }
   .nav-links a:hover { background:var(--c-surface); color:var(--c-text); }
@@ -78,7 +86,7 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
   /* ---------- Hero ---------- */
   .hero { position:relative; overflow:hidden; background:
             radial-gradient(900px 420px at 85% -10%, var(--indigo-100), transparent 60%),
-            radial-gradient(700px 380px at -10% 10%, #f3e8ff, transparent 55%), var(--c-bg); }
+            radial-gradient(700px 380px at -10% 10%, #efe3ff, transparent 55%), var(--c-bg); }
   .hero .wrap { display:grid; gap:48px; padding-top:56px; padding-bottom:72px; align-items:center; }
   @media (min-width:900px) { .hero .wrap { grid-template-columns:1.05fr .95fr; padding-top:88px; padding-bottom:104px; } }
   .eyebrow { display:inline-flex; align-items:center; gap:8px; padding:6px 12px; border-radius:999px; background:var(--indigo-50);
@@ -118,7 +126,7 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
   @media (min-width:860px) { .grid2 { grid-template-columns:1fr 1fr; } }
   .card { background:#fff; border:1px solid var(--c-border); border-radius:var(--radius); padding:28px; }
   .product { display:flex; flex-direction:column; gap:16px; }
-  .product .ico { width:52px; height:52px; border-radius:14px; display:grid; place-items:center; font-size:1.5rem; color:#fff; background:var(--grad); }
+  .product .logo { width:88px; height:88px; filter:drop-shadow(0 10px 16px rgba(109,47,224,.25)); }
   .product h3 { font-size:1.4rem; font-weight:800; }
   .tag { font-size:.82rem; font-weight:600; color:var(--c-brand-strong); }
   .ticks { list-style:none; margin:4px 0 0; padding:0; display:grid; gap:10px; }
@@ -134,8 +142,8 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
   .step h3 { font-size:1.1rem; margin-bottom:6px; }
 
   /* Akun demo */
-  .demo-grid { display:grid; gap:20px; }
-  @media (min-width:900px) { .demo-grid { grid-template-columns:repeat(3,1fr); } }
+  .demo-grid { display:grid; gap:20px; max-width:860px; margin-inline:auto; }
+  @media (min-width:900px) { .demo-grid { grid-template-columns:repeat(2,1fr); } }
   .demo { display:flex; flex-direction:column; gap:14px; }
   .demo h3 { font-size:1.15rem; display:flex; align-items:center; gap:10px; }
   .cred { display:grid; gap:8px; }
@@ -151,6 +159,20 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
   .warn i { margin-top:3px; }
 
   /* Footer */
+
+  .kontak-grid { display:grid; gap:16px; }
+  @media (min-width:700px) { .kontak-grid { grid-template-columns:repeat(3,1fr); } }
+  .kontak { display:flex; align-items:center; gap:14px; padding:18px; text-decoration:none; color:var(--c-text); min-height:44px;
+            transition:transform .18s, box-shadow .18s, border-color .18s; }
+  .kontak:hover { transform:translateY(-3px); border-color:var(--c-brand); box-shadow:0 12px 28px rgba(109,47,224,.18); }
+  .kontak:focus-visible { outline:3px solid var(--c-brand); outline-offset:3px; }
+  .kontak .ikon { flex:none; width:48px; height:48px; border-radius:14px; display:grid; place-items:center; font-size:1.4rem; color:#fff; }
+  .kontak .ikon.ig { background:linear-gradient(135deg,#6d2fe0,#d946ef 60%,#f97316); }
+  .kontak .ikon.yt { background:#e11d48; }
+  .kontak .ikon.wa { background:#16a34a; }
+  .kontak strong { display:block; font-size:1rem; }
+  .kontak span.sub { display:block; color:var(--c-muted); font-size:.9rem; overflow-wrap:anywhere; }
+  @media (prefers-reduced-motion: reduce) { .kontak { transition:none; } .kontak:hover { transform:none; } }
   footer { padding:40px 0; border-top:1px solid var(--c-border); color:var(--c-muted); font-size:.92rem; }
   footer .wrap { display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; }
 
@@ -161,14 +183,15 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
 
 <header class="nav">
   <div class="wrap">
-    <a class="brand" href="#atas" aria-label="Employee Space's dan PayNow, ke atas">
-      <span class="brand-mark"><i class="bi bi-person-workspace" aria-hidden="true"></i></span>
-      Employee Space's
+    <a class="brand" href="#atas" aria-label="PayNow, ke atas">
+      <span class="brand-logos" aria-hidden="true"><img src="assets/img/paynow-64.png" width="38" height="38" alt=""></span>
+      <span class="brand-text">PayNow</span>
     </a>
     <nav class="nav-links" aria-label="Navigasi utama">
       <a href="#aplikasi">Aplikasi</a>
       <a href="#cara">Cara pakai</a>
       <a href="#demo">Akun demo</a>
+      <a href="#kontak">Kontak</a>
     </nav>
     <?php if ($sudahLogin): ?>
       <a class="btn btn-primary btn-sm" href="<?= $tujuan ?>"><i class="bi bi-speedometer2" aria-hidden="true"></i> Buka aplikasi</a>
@@ -184,7 +207,7 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
       <div>
         <span class="eyebrow"><i class="bi bi-stars" aria-hidden="true"></i> Absensi dan penggajian dalam satu aplikasi</span>
         <h1>Pegawai absen sendiri. <span>Gaji terhitung otomatis.</span></h1>
-        <p class="lead">Pegawai absen dan membuka slip gaji di Employee Space's. Admin mengelola data pegawai, absensi, dan penggajian di PayNow. Pajak, BPJS, telat, dan lembur masuk ke perhitungan tanpa input manual.</p>
+        <p class="lead">Pegawai absen dan membuka slip gaji di area pegawai. Admin mengelola data pegawai, absensi, dan penggajian di panel admin. Pajak, BPJS, telat, dan lembur masuk ke perhitungan tanpa input manual.</p>
         <div class="cta">
           <?php if ($sudahLogin): ?>
             <a class="btn btn-primary" href="<?= $tujuan ?>">Lanjut ke aplikasi <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
@@ -195,7 +218,7 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
         </div>
       </div>
 
-      <div class="slip" role="img" aria-label="Contoh slip gaji pegawai Staff tanpa telat: total diterima Rp 6.853.500">
+      <div class="slip" role="img" aria-label="Contoh slip gaji pegawai Anggota Tim tanpa telat: total diterima Rp 6.853.500">
         <div class="slip-head"><b>Slip gaji</b><span class="chip chip-g">Contoh</span></div>
         <dl>
           <div class="row"><dt>Gaji pokok</dt><dd>Rp 4.500.000</dd></div>
@@ -206,7 +229,7 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
           <div class="row minus"><dt>BPJS 2,7%</dt><dd>- Rp 121.500</dd></div>
         </dl>
         <div class="total"><span>Total diterima</span><b>Rp 6.853.500</b></div>
-        <p class="slip-note">Contoh perhitungan jabatan Staff tanpa telat, lembur, atau hari tidak masuk.</p>
+        <p class="slip-note">Contoh perhitungan jabatan Anggota Tim tanpa telat, lembur, atau hari tidak masuk.</p>
         <div class="week" aria-hidden="true">
           <small>Absensi minggu ini</small>
           <span class="chip chip-g">Sen H</span><span class="chip chip-g">Sel H</span><span class="chip chip-a">Rab S</span><span class="chip chip-g">Kam H</span><span class="chip chip-r">Jum TM</span>
@@ -218,15 +241,15 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
   <section id="aplikasi">
     <div class="wrap">
       <div class="sec-head">
-        <h2>Dua aplikasi, satu data</h2>
+        <h2>Satu aplikasi, dua sisi</h2>
         <p>Pegawai dan admin memakai data yang sama. Absen yang dicatat pegawai langsung muncul di tabel absensi admin dan ikut masuk ke gaji bulan itu.</p>
       </div>
       <div class="grid2">
         <article class="card product">
-          <span class="ico"><i class="bi bi-person-workspace" aria-hidden="true"></i></span>
+          <img class="logo" src="assets/img/paynow-192.png" width="88" height="88" alt="Logo PayNow">
           <div>
             <p class="tag">Untuk pegawai</p>
-            <h3>Employee Space's</h3>
+            <h3>Area Pegawai</h3>
           </div>
           <p>Ruang kerja pribadi tiap pegawai. Masuk dengan NIP, lalu absen dan cek gaji dari ponsel atau laptop.</p>
           <ul class="ticks">
@@ -238,10 +261,10 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
         </article>
 
         <article class="card product">
-          <span class="ico"><i class="bi bi-cash-coin" aria-hidden="true"></i></span>
+          <img class="logo" src="assets/img/paynow-192.png" width="88" height="88" alt="Logo PayNow">
           <div>
             <p class="tag">Untuk admin dan super admin</p>
-            <h3>PayNow</h3>
+            <h3>Panel Admin</h3>
           </div>
           <p>Panel pengelolaan penggajian. Admin mengurus data harian, super admin mengawasi laporan dan akun.</p>
           <ul class="ticks">
@@ -269,7 +292,7 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
         </div>
         <div class="card step">
           <h3>Pegawai absen setiap hari</h3>
-          <p>Pegawai masuk ke Employee Space's dengan NIP, lalu menekan absen masuk dan pulang. Admin mengoreksi absensi mulai hari berikutnya bila perlu.</p>
+          <p>Pegawai masuk ke area pegawai dengan NIP, lalu menekan absen masuk dan pulang. Admin mengoreksi absensi mulai hari berikutnya bila perlu.</p>
         </div>
         <div class="card step">
           <h3>Gaji dihitung dan dicetak</h3>
@@ -289,10 +312,10 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
       <div class="demo-grid">
         <article class="card demo">
           <h3><i class="bi bi-person-badge" aria-hidden="true" style="color:var(--c-brand)"></i> Pegawai</h3>
-          <p class="tag">Employee Space's</p>
+          <p class="tag">Area pegawai</p>
           <div class="cred">
             <div class="field"><div><span class="lab">NIP</span><code>2025004505</code></div><button class="copy" type="button" data-copy="2025004505" aria-label="Salin NIP pegawai demo"><i class="bi bi-clipboard" aria-hidden="true"></i> <span>Salin</span></button></div>
-            <div class="field"><div><span class="lab">Kata sandi</span><code>01-06-2025</code></div><button class="copy" type="button" data-copy="01-06-2025" aria-label="Salin kata sandi pegawai demo"><i class="bi bi-clipboard" aria-hidden="true"></i> <span>Salin</span></button></div>
+            <div class="field"><div><span class="lab">Kata sandi</span><code>Pegawai@2026</code></div><button class="copy" type="button" data-copy="Pegawai@2026" aria-label="Salin kata sandi pegawai demo"><i class="bi bi-clipboard" aria-hidden="true"></i> <span>Salin</span></button></div>
           </div>
           <ul class="ticks">
             <li><i class="bi bi-check2" aria-hidden="true"></i>Absen masuk dan pulang</li>
@@ -304,10 +327,10 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
 
         <article class="card demo">
           <h3><i class="bi bi-person-gear" aria-hidden="true" style="color:var(--c-brand)"></i> Admin</h3>
-          <p class="tag">PayNow</p>
+          <p class="tag">Panel admin</p>
           <div class="cred">
-            <div class="field"><div><span class="lab">Username</span><code>demo_admin</code></div><button class="copy" type="button" data-copy="demo_admin" aria-label="Salin username admin demo"><i class="bi bi-clipboard" aria-hidden="true"></i> <span>Salin</span></button></div>
-            <div class="field"><div><span class="lab">Kata sandi</span><code>Demo@2026</code></div><button class="copy" type="button" data-copy="Demo@2026" aria-label="Salin kata sandi admin demo"><i class="bi bi-clipboard" aria-hidden="true"></i> <span>Salin</span></button></div>
+            <div class="field"><div><span class="lab">NIP</span><code>2021000001</code></div><button class="copy" type="button" data-copy="2021000001" aria-label="Salin NIP admin demo"><i class="bi bi-clipboard" aria-hidden="true"></i> <span>Salin</span></button></div>
+            <div class="field"><div><span class="lab">Kata sandi</span><code>Admin@2026</code></div><button class="copy" type="button" data-copy="Admin@2026" aria-label="Salin kata sandi admin demo"><i class="bi bi-clipboard" aria-hidden="true"></i> <span>Salin</span></button></div>
           </div>
           <ul class="ticks">
             <li><i class="bi bi-check2" aria-hidden="true"></i>Data pegawai dan jabatan</li>
@@ -316,26 +339,33 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
           </ul>
           <a class="btn btn-primary" href="login.php?demo=admin">Masuk sebagai admin</a>
         </article>
-
-        <article class="card demo">
-          <h3><i class="bi bi-shield-lock" aria-hidden="true" style="color:var(--c-brand)"></i> Super Admin</h3>
-          <p class="tag">PayNow</p>
-          <div class="cred">
-            <div class="field"><div><span class="lab">Username</span><code>demo_superadmin</code></div><button class="copy" type="button" data-copy="demo_superadmin" aria-label="Salin username super admin demo"><i class="bi bi-clipboard" aria-hidden="true"></i> <span>Salin</span></button></div>
-            <div class="field"><div><span class="lab">Kata sandi</span><code>Demo@2026</code></div><button class="copy" type="button" data-copy="Demo@2026" aria-label="Salin kata sandi super admin demo"><i class="bi bi-clipboard" aria-hidden="true"></i> <span>Salin</span></button></div>
-          </div>
-          <ul class="ticks">
-            <li><i class="bi bi-check2" aria-hidden="true"></i>Ringkasan laporan dan impor Excel</li>
-            <li><i class="bi bi-check2" aria-hidden="true"></i>Log aktivitas admin</li>
-            <li><i class="bi bi-check2" aria-hidden="true"></i>Kelola akun dan permintaan ganti kata sandi</li>
-          </ul>
-          <a class="btn btn-primary" href="login.php?demo=superadmin">Masuk sebagai super admin</a>
-        </article>
       </div>
 
       <div class="warn" role="note">
         <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-        <p>Siapa saja bisa memakai akun ini, jadi jangan memasukkan data pribadi atau data perusahaan yang asli. Akun demo dikunci dan tidak bisa diubah atau dihapus.</p>
+        <p>Siapa saja bisa memakai akun ini, jadi jangan memasukkan data pribadi atau data perusahaan yang asli. Akun demo dikunci dan tidak bisa diubah atau dihapus. Login memakai puzzle verifikasi dan dibatasi 5 percobaan.</p>
+      </div>
+    </div>
+  </section>
+  <section id="kontak">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Hubungi dan ikuti kami</h2>
+        <p>Ada pertanyaan atau ingin mencoba lebih jauh? Hubungi lewat salah satu kanal ini.</p>
+      </div>
+      <div class="kontak-grid">
+        <a class="card kontak" href="https://www.instagram.com/t.x.m.x.m.i/?hl=id" target="_blank" rel="noopener noreferrer" aria-label="Instagram t.x.m.x.m.i, buka di tab baru">
+          <span class="ikon ig" aria-hidden="true"><i class="bi bi-instagram"></i></span>
+          <div><strong>Instagram</strong><span class="sub">@t.x.m.x.m.i</span></div>
+        </a>
+        <a class="card kontak" href="https://wa.me/6288222877992" target="_blank" rel="noopener noreferrer" aria-label="Chat WhatsApp 088222877992, buka di tab baru">
+          <span class="ikon wa" aria-hidden="true"><i class="bi bi-whatsapp"></i></span>
+          <div><strong>WhatsApp</strong><span class="sub">088222877992</span></div>
+        </a>
+        <a class="card kontak" href="https://www.youtube.com/@pmrdlkgu" target="_blank" rel="noopener noreferrer" aria-label="YouTube pmrdlkgu, buka di tab baru">
+          <span class="ikon yt" aria-hidden="true"><i class="bi bi-youtube"></i></span>
+          <div><strong>YouTube</strong><span class="sub">@pmrdlkgu</span></div>
+        </a>
       </div>
     </div>
   </section>
@@ -343,7 +373,7 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
 
 <footer>
   <div class="wrap">
-    <span>Employee Space's dan PayNow</span>
+    <span>&copy; 2026 PayNow. Hak cipta dilindungi.</span>
     <span>Sistem absensi dan penggajian pegawai</span>
   </div>
 </footer>

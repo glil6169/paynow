@@ -117,11 +117,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
             // Akun login pegawai dibuat otomatis: username = NIP,
             // kata sandi awal = tanggal masuk format bulan-hari-tahun (mis. 03-15-2026)
             $sandiAwal = date('m-d-Y', strtotime($tanggal_masuk));
-            $pdo->prepare("INSERT INTO users (username, password, nama_lengkap, role, pegawai_id) VALUES (:u,:p,:n,'user',:pg)")
+            $pdo->prepare("INSERT INTO users (username, password, nama_lengkap, role, pegawai_id, wajib_ganti_sandi) VALUES (:u,:p,:n,'user',:pg,1)")
                 ->execute(['u'=>$nip,'p'=>password_hash($sandiAwal, PASSWORD_DEFAULT),'n'=>$nama,'pg'=>$pegawaiBaruId]);
 
             logActivity($pdo, 'tambah', 'pegawai', "Menambahkan pegawai baru '$nama' (NIK: $nik) beserta akun login (NIP: $nip)");
-            $_SESSION['flash_success'] = "Pegawai berhasil ditambahkan. Login: NIP $nip, kata sandi awal $sandiAwal (bulan-hari-tahun masuk).";
+            $_SESSION['flash_success'] = "Pegawai berhasil ditambahkan. Login: NIP $nip, kata sandi awal $sandiAwal (bulan-hari-tahun masuk). Pegawai wajib menggantinya saat login pertama.";
         }
         $pdo->commit();
     } catch (PDOException $e) {
@@ -247,7 +247,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <i class="bi bi-pencil"></i>
               </button>
               <a class="btn btn-sm btn-outline-danger" href="index.php?hapus=<?= $p['id'] ?>"
-                 onclick="return confirm('Hapus pegawai ini?')" title="Hapus pegawai" aria-label="Hapus pegawai <?= htmlspecialchars($p['nama']) ?>">
+                 data-konfirmasi="Pegawai ini akan dihapus permanen:" data-nama="<?= htmlspecialchars($p['nama']) ?>" data-judul="Hapus pegawai?" data-tipe="bahaya" data-ok="Hapus permanen" data-batal="Batal" data-memuat="Menghapus..." data-ketik="HAPUS" data-detail="Akun login pegawai ikut terhapus|Absensi dan bukti sakit ikut terhapus|Riwayat penggajian ikut terhapus|Tindakan ini tidak bisa dibatalkan" title="Hapus pegawai" aria-label="Hapus pegawai <?= htmlspecialchars($p['nama']) ?>">
                 <i class="bi bi-trash"></i>
               </a>
             </td>

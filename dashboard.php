@@ -26,7 +26,7 @@ if ($user['role'] === 'admin') {
     $hariIni = date('Y-m-d');
     $stmt = $pdo->prepare("SELECT status, COUNT(*) c FROM absensi WHERE tanggal = :t GROUP BY status");
     $stmt->execute(['t' => $hariIni]);
-    $absenHariIni = ['hadir' => 0, 'sakit' => 0, 'tidak_masuk' => 0];
+    $absenHariIni = ['hadir' => 0, 'sakit' => 0, 'tidak_masuk' => 0, 'cuti' => 0];
     foreach ($stmt->fetchAll() as $r) {
         $absenHariIni[$r['status']] = (int)$r['c'];
     }
@@ -45,6 +45,9 @@ if ($user['role'] === 'admin') {
 
 require_once __DIR__ . '/includes/header.php';
 ?>
+<?php if (!empty($_SESSION['flash_success'])): ?>
+  <div class="alert alert-success alert-dismissible fade show" role="status"><?= htmlspecialchars($_SESSION['flash_success']); unset($_SESSION['flash_success']); ?><button class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button></div>
+<?php endif; ?>
 
 <div class="mb-4">
   <h4 class="mb-1">Selamat datang, <?= htmlspecialchars($user['nama']) ?> 👋</h4>
@@ -106,10 +109,11 @@ require_once __DIR__ . '/includes/header.php';
         <a href="<?= BASE_URL ?>absensi/index.php" class="btn btn-sm btn-outline-primary"><i class="bi bi-calendar-check" aria-hidden="true"></i> Kelola Absensi</a>
       </div>
       <div class="row g-3">
-        <div class="col-6 col-lg-3"><div class="absensi-tile tile-hadir"><i class="bi bi-check-circle-fill" aria-hidden="true"></i><div><div class="absensi-tile-angka"><?= $absenHariIni['hadir'] ?></div><div class="absensi-tile-label">Hadir</div></div></div></div>
-        <div class="col-6 col-lg-3"><div class="absensi-tile tile-sakit"><i class="bi bi-thermometer-half" aria-hidden="true"></i><div><div class="absensi-tile-angka"><?= $absenHariIni['sakit'] ?></div><div class="absensi-tile-label">Sakit</div></div></div></div>
-        <div class="col-6 col-lg-3"><div class="absensi-tile tile-tidak"><i class="bi bi-x-circle-fill" aria-hidden="true"></i><div><div class="absensi-tile-angka"><?= $absenHariIni['tidak_masuk'] ?></div><div class="absensi-tile-label">Tidak Masuk</div></div></div></div>
-        <div class="col-6 col-lg-3"><div class="absensi-tile tile-belum"><i class="bi bi-dash-circle" aria-hidden="true"></i><div><div class="absensi-tile-angka"><?= $absenBelum ?></div><div class="absensi-tile-label">Belum Diisi</div></div></div></div>
+        <div class="col-6 col-lg"><div class="absensi-tile tile-hadir"><i class="bi bi-check-circle-fill" aria-hidden="true"></i><div><div class="absensi-tile-angka"><?= $absenHariIni['hadir'] ?></div><div class="absensi-tile-label">Hadir</div></div></div></div>
+        <div class="col-6 col-lg"><div class="absensi-tile tile-sakit"><i class="bi bi-thermometer-half" aria-hidden="true"></i><div><div class="absensi-tile-angka"><?= $absenHariIni['sakit'] ?></div><div class="absensi-tile-label">Sakit</div></div></div></div>
+        <div class="col-6 col-lg"><div class="absensi-tile tile-tidak"><i class="bi bi-x-circle-fill" aria-hidden="true"></i><div><div class="absensi-tile-angka"><?= $absenHariIni['tidak_masuk'] ?></div><div class="absensi-tile-label">Tidak Masuk</div></div></div></div>
+        <div class="col-6 col-lg"><div class="absensi-tile tile-cuti"><i class="bi bi-calendar2-heart" aria-hidden="true"></i><div><div class="absensi-tile-angka"><?= $absenHariIni['cuti'] ?></div><div class="absensi-tile-label">Cuti</div></div></div></div>
+        <div class="col-6 col-lg"><div class="absensi-tile tile-belum"><i class="bi bi-dash-circle" aria-hidden="true"></i><div><div class="absensi-tile-angka"><?= $absenBelum ?></div><div class="absensi-tile-label">Belum Diisi</div></div></div></div>
       </div>
     </div>
   </div>

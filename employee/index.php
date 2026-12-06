@@ -11,6 +11,7 @@ $statusInfo = [
     'hadir'       => ['label' => 'Hadir',       'badge' => 'bg-success'],
     'sakit'       => ['label' => 'Sakit',       'badge' => 'bg-warning text-dark'],
     'tidak_masuk' => ['label' => 'Tidak Masuk', 'badge' => 'bg-danger'],
+    'cuti'        => ['label' => 'Cuti',        'badge' => 'bg-primary'],
 ];
 
 $hariIni = date('Y-m-d');
@@ -20,7 +21,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $aksi = $_POST['aksi'] ?? '';
     $kembali = 'index.php';
 
-    if (!in_array($aksi, ['masuk', 'pulang'], true)) {
+    if (!in_array($aksi, ['masuk', 'pulang', 'cuti'], true)) {
+        header("Location: $kembali"); exit;
+    }
+    // Cuti: 1 kali per bulan, untuk hari ini, selama belum ada absensi hari ini
+    if ($aksi === 'cuti') {
+        try {
+            $stmt = $pdo->prepare("SELECT id FROM absensi WHERE pegawai_id = :p AND tanggal = :t");
+            $stmt->execute(['p' => $pegawaiId, 't' => $hariIni]);
+            if ($stmt->fetch()) {
+                $_SESSION['flash_error'] = 'Absensi hari ini sudah tercatat, jadi cuti tidak bisa diajukan.';
+            } elseif (($sudah = cutiBulanIni($pdo, $pegawaiId, $hariIni)) !== null) {
+                $_SESSION['flash_error'] = 'Jatah cuti bulan ini sudah dipakai pada ' . date('d-m-Y', strtotime($sudah)) . '.';
+            } else {
+                $pdo->prepare("INSERT INTO absensi (pegawai_id, tanggal, status, dicatat_oleh) VALUES (:p, :t, 'cuti', :u)")
+                    ->execute(['p' => $pegawaiId, 't' => $hariIni, 'u' => $_SESSION['user_id']]);
+                logActivity($pdo, 'tambah', 'absensi', 'Pengajuan cuti tanggal ' . $hariIni);
+                $_SESSION['flash_success'] = 'Cuti hari ini tercatat. Jatah cuti bulan ini sudah terpakai.';
+            }
+        } catch (Throwable $e) {
+            $_SESSION['flash_error'] = 'Cuti gagal disimpan. Coba lagi.';
+        }
         header("Location: $kembali"); exit;
     }
     // Aturan utama: absen hanya bisa 05.00 sampai 20.00 (dicek di server, bukan hanya di layar)
@@ -66,6 +87,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['flash_error'] = 'Anda sudah absen pulang pukul ' . formatWaktu($row['jam_pulang']) . '.';
                 header("Location: $kembali"); exit;
             }
+            // Absen pulang hanya 17.00 sampai 20.00 (dicek di server)
+            if (!dalamJamPulang()) {
+                $_SESSION['flash_error'] = 'Absen pulang hanya bisa dilakukan pukul 17.00 sampai 20.00.';
+                header("Location: $kembali"); exit;
+            }
             $lembur = hitungLemburMenit($row['jam_masuk'], $sekarang);
             $pdo->prepare("UPDATE absensi SET jam_pulang = :j, lembur_menit = :l WHERE id = :id AND jam_pulang IS NULL")
                 ->execute(['j' => $sekarang, 'l' => $lembur, 'id' => $row['id']]);
@@ -90,8 +116,10 @@ $hariIniRow = $stmt->fetch() ?: null;
 
 $sudahMasuk  = $hariIniRow && $hariIniRow['jam_masuk'] !== null;
 $sudahPulang = $hariIniRow && $hariIniRow['jam_pulang'] !== null;
-$diblokir    = $hariIniRow && $hariIniRow['status'] !== 'hadir'; // admin menandai sakit / tidak masuk
+$diblokir    = $hariIniRow && $hariIniRow['status'] !== 'hadir'; // admin menandai sakit / tidak masuk / cuti
 $jamBuka     = dalamJamAbsen();
+$cutiTerpakai = cutiBulanIni($pdo, $pegawaiId, $hariIni); // tanggal cuti bulan ini, atau null
+$jamPulang   = dalamJamPulang();
 
 $filterBulan = min(12, max(1, (int)($_GET['bulan'] ?? date('n'))));
 $filterTahun = (int)($_GET['tahun'] ?? date('Y'));
@@ -155,18 +183,30 @@ require_once __DIR__ . '/../includes/employee_header.php';
       <div class="col-6">
         <form method="post">
           <input type="hidden" name="aksi" value="pulang">
-          <button type="submit" id="btnPulang" class="btn btn-primary emp-btn w-100" <?= (!$jamBuka || !$sudahMasuk || $sudahPulang) ? 'disabled' : '' ?>>
+          <button type="submit" id="btnPulang" class="btn btn-primary emp-btn w-100" <?= (!$jamPulang || !$sudahMasuk || $sudahPulang) ? 'disabled' : '' ?>>
             <i class="bi bi-box-arrow-left" aria-hidden="true"></i><span>Absen Pulang</span>
           </button>
         </form>
       </div>
     </div>
+    <?php if (!$hariIniRow): ?>
+      <div class="emp-cuti">
+        <?php if ($cutiTerpakai === null): ?>
+          <form method="post" data-konfirmasi="Hari ini dicatat sebagai cuti dan jatah cuti bulan ini habis. Cuti tidak memotong gaji." data-judul="Ajukan cuti hari ini?" data-tipe="info" data-ikon="bi-calendar2-heart" data-ok="Ya, ajukan cuti" data-batal="Batal" data-memuat="Menyimpan...">
+            <input type="hidden" name="aksi" value="cuti">
+            <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-calendar2-heart" aria-hidden="true"></i> Ajukan cuti hari ini <small class="text-muted">(sisa 1 kali bulan ini)</small></button>
+          </form>
+        <?php else: ?>
+          <p class="small text-muted mb-0"><i class="bi bi-info-circle" aria-hidden="true"></i> Jatah cuti bulan ini sudah dipakai pada <?= date('d-m-Y', strtotime($cutiTerpakai)) ?>. Jika tidak masuk lagi, admin mencatatnya sebagai Tidak Masuk.</p>
+        <?php endif; ?>
+      </div>
+    <?php endif; ?>
   <?php endif; ?>
 
   <p class="emp-rule mb-0">
-    Absen dibuka pukul <strong>05.00 sampai 20.00</strong>. Masuk standar <strong>07.30</strong>, pulang standar <strong>17.00</strong>.
-    Masuk setelah 07.30 dihitung telat. Datang sebelum 07.30 dan pulang setelah 17.00 dihitung lembur.
-    Jika lupa absen, hubungi admin: koreksi bisa dilakukan mulai hari berikutnya.
+    Absen masuk dibuka pukul <strong>05.00 sampai 20.00</strong>. Absen pulang dibuka pukul <strong>17.00 sampai 20.00</strong> dan hanya setelah Anda absen masuk.
+    Masuk setelah 07.30 dihitung telat. Datang sebelum 07.30 dan pulang setelah 17.00 dihitung lembur. Masuk pukul 07.30 dan pulang pukul 17.00 tidak mendapat lembur.
+    Setiap pegawai mendapat 1 kali cuti per bulan. Jika lupa absen, hubungi admin: koreksi bisa dilakukan mulai hari berikutnya.
   </p>
 </section>
 
@@ -192,6 +232,7 @@ require_once __DIR__ . '/../includes/employee_header.php';
   <div class="row g-2 mb-3">
     <div class="col-6 col-md"><div class="emp-stat"><span>Hadir</span><strong><?= $ring['hadir'] ?> hari</strong></div></div>
     <div class="col-6 col-md"><div class="emp-stat"><span>Sakit</span><strong><?= $ring['sakit'] ?> hari</strong></div></div>
+    <div class="col-6 col-md"><div class="emp-stat"><span>Cuti</span><strong><?= $ring['cuti'] ?> hari</strong></div></div>
     <div class="col-6 col-md"><div class="emp-stat"><span>Tidak Masuk</span><strong><?= $ring['tidak_masuk'] ?> hari</strong></div></div>
     <div class="col-6 col-md"><div class="emp-stat"><span>Total Telat</span><strong><?= formatJamMenit($ring['telat_menit']) ?></strong></div></div>
     <div class="col-12 col-md"><div class="emp-stat"><span>Total Lembur</span><strong><?= formatJamMenit($ring['lembur_menit']) ?></strong></div></div>
@@ -223,7 +264,7 @@ require_once __DIR__ . '/../includes/employee_header.php';
 (function () {
   // Jam mengikuti waktu server (WIB), bukan jam perangkat
   const mulai = <?= $detikSekarang ?>, t0 = performance.now();
-  const BUKA = <?= ABSEN_BUKA_MENIT ?>, TUTUP = <?= ABSEN_TUTUP_MENIT ?>;
+  const BUKA = <?= ABSEN_BUKA_MENIT ?>, TUTUP = <?= ABSEN_TUTUP_MENIT ?>, PULANG = <?= ABSEN_PULANG_BUKA_MENIT ?>;
   const sudahMasuk = <?= $sudahMasuk ? 'true' : 'false' ?>, sudahPulang = <?= $sudahPulang ? 'true' : 'false' ?>;
   const btnMasuk = document.getElementById('btnMasuk'), btnPulang = document.getElementById('btnPulang');
   const jam = document.getElementById('jamSekarang'), info = document.getElementById('infoJam');
@@ -235,10 +276,17 @@ require_once __DIR__ . '/../includes/employee_header.php';
     const menit = Math.floor(d / 60);
     const buka = menit >= BUKA && menit <= TUTUP;
     if (btnMasuk)  btnMasuk.disabled  = !(buka && !sudahMasuk);
-    if (btnPulang) btnPulang.disabled = !(buka && sudahMasuk && !sudahPulang);
-    info.textContent = buka ? 'Absen dibuka sampai 20.00'
-      : (menit < BUKA ? 'Absen belum dibuka. Dibuka pukul 05.00.' : 'Absen sudah ditutup (dibuka 05.00 sampai 20.00).');
-    info.className = 'emp-window ' + (buka ? 'buka' : 'tutup');
+    const bukaPulang = menit >= PULANG && menit <= TUTUP;
+    if (btnPulang) btnPulang.disabled = !(bukaPulang && sudahMasuk && !sudahPulang);
+    let teks;
+    if (menit < BUKA) teks = 'Absen belum dibuka. Dibuka pukul 05.00.';
+    else if (menit > TUTUP) teks = 'Absen sudah ditutup (05.00 sampai 20.00).';
+    else if (!sudahMasuk) teks = 'Absen masuk dibuka sampai 20.00';
+    else if (sudahPulang) teks = 'Absen hari ini selesai.';
+    else if (menit < PULANG) teks = 'Absen pulang dibuka pukul 17.00.';
+    else teks = 'Absen pulang dibuka sampai 20.00';
+    info.textContent = teks;
+    info.className = 'emp-window ' + (((buka && !sudahMasuk) || (bukaPulang && sudahMasuk && !sudahPulang)) ? 'buka' : 'tutup');
   }
   tick();
   setInterval(tick, 1000);

@@ -41,7 +41,7 @@ Pakai **HeidiSQL** (sudah ada di Laragon: menu Database).
 2. Klik **Open**.
 3. Menu **File > Run SQL file...**, pilih `database.sql`, lalu jalankan. File ini membuat database `payroll_db` beserta semua tabel.
 4. Di panel kiri pilih database **payroll_db**, lalu **File > Run SQL file...** dan pilih `demo_data.sql`.
-5. Cek tabel `users`: harus ada 3 baris (`demo_superadmin`, `demo_admin`, `2025004505`).
+5. Cek tabel `users`: harus ada 32 baris: super admin `1000000001`, admin `1000000002`, admin demo `2021000001`, dan 29 akun pegawai (contoh `2025004505`).
 
 Lewat terminal, hasilnya sama:
 
@@ -109,11 +109,10 @@ vercel --prod   # produksi
 
 | Peran | Username | Kata sandi | Aplikasi |
 |-------|----------|-----------|----------|
-| Super Admin | `demo_superadmin` | `Demo@2026` | PayNow |
-| Admin | `demo_admin` | `Demo@2026` | PayNow |
-| Pegawai | `2025004505` | `01-06-2025` | Employee Space's |
+| Admin | `2021000001` | `Admin@2026` | PayNow |
+| Pegawai | `2025004505` | `Pegawai@2026` | Employee Space's |
 
-Pegawai demo bernama Dewi Lestari, masuk 6 Januari 2025, sehingga kata sandinya `01-06-2025` (bulan-hari-tahun).
+Pegawai demo bernama Dewi Lestari. Super admin tidak dijadikan akun demo. Akun super admin dan admin milik Anda (`1000000001`, `1000000002`) ikut terbuat dari `demo_data.sql`; kata sandi awalnya dikirim terpisah dan wajib diganti saat login pertama.
 
 ## Kalau ada masalah
 

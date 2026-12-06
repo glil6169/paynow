@@ -104,7 +104,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <i class="bi bi-pencil"></i>
               </button>
               <a class="btn btn-sm btn-outline-danger" href="index.php?hapus=<?= $j['id'] ?>"
-                 onclick="return confirm('Hapus jabatan ini?')">
+                 data-konfirmasi="Jabatan ini akan dihapus:" data-nama="<?= htmlspecialchars($j['nama_jabatan']) ?>" data-judul="Hapus jabatan?" data-tipe="bahaya" data-ok="Ya, hapus" data-batal="Batal" data-memuat="Menghapus..." data-detail="Pegawai dengan jabatan ini menjadi tanpa jabatan|Tindakan ini tidak bisa dibatalkan">
                 <i class="bi bi-trash"></i>
               </a>
             </td>

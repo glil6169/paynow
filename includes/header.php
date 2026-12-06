@@ -17,6 +17,10 @@ if ($user['role'] === 'super_admin') {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= htmlspecialchars($pageTitle ?? 'PayNow') ?> - PayNow</title>
+<link rel="icon" type="image/png" sizes="32x32" href="<?= BASE_URL ?>assets/img/paynow-favicon.png">
+<link rel="apple-touch-icon" href="<?= BASE_URL ?>assets/img/paynow-apple-touch.png">
+<meta name="theme-color" content="#6d2fe0">
+<?= tabGuardScript() ?>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
 <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
@@ -24,7 +28,7 @@ if ($user['role'] === 'super_admin') {
 <body>
 
 <aside class="app-sidebar" id="appSidebar">
-  <div class="brand"><i class="bi bi-cash-coin"></i> PayNow</div>
+  <div class="brand"><img class="brand-logo" src="<?= BASE_URL ?>assets/img/paynow-64.png" width="40" height="40" alt="" aria-hidden="true"> PayNow</div>
   <nav class="nav flex-column">
     <a class="nav-link <?= ($activeMenu ?? '') === 'beranda' ? 'active' : '' ?>" href="<?= BASE_URL ?>dashboard.php">
       <i class="bi bi-house-door"></i> Beranda
@@ -62,7 +66,8 @@ if ($user['role'] === 'super_admin') {
       </a>
     <?php endif; ?>
 
-    <a class="nav-link" href="<?= BASE_URL ?>logout.php" onclick="return confirm('Yakin ingin keluar?')">
+    <a class="nav-link" href="<?= BASE_URL ?>ganti_sandi.php"><i class="bi bi-key" aria-hidden="true"></i> Ganti kata sandi</a>
+    <a class="nav-link" href="<?= BASE_URL ?>logout.php" data-konfirmasi="Sesi Anda akan ditutup. Untuk masuk lagi, Anda perlu login ulang." data-judul="Keluar dari akun?" data-tipe="info" data-ikon="bi-box-arrow-right" data-ok="Ya, keluar" data-batal="Tetap di sini" data-memuat="Keluar...">
       <i class="bi bi-box-arrow-right"></i> Keluar
     </a>
   </nav>

@@ -5,9 +5,10 @@
 -- penggajian (pajak 10%, BPJS 2,7%, rekening), dan log aktivitas.
 -- File migration_*.sql TIDAK dipakai lagi.
 --
--- PERINGATAN: file ini menghapus tabel lama (jika ada) lalu sysmembuatnya ulang,
--- jadi SEMUA data di payroll_db akan hilang. Setelah import, buka install.php
--- untuk membuat akun admin & super admin.
+-- PERINGATAN: file ini menghapus tabel lama (jika ada) lalu membuatnya ulang,
+-- jadi SEMUA data di payroll_db akan hilang.
+-- Urutan import: 1) database.sql (struktur)  2) data_awal.sql (super admin, admin, jabatan)
+-- Untuk demo publik, import demo_data.sql sebagai pengganti data_awal.sql.
 -- Cara import: lihat README.md
 -- =============================================================
 
@@ -15,7 +16,7 @@ CREATE DATABASE IF NOT EXISTS payroll_db CHARACTER SET utf8mb4 COLLATE utf8mb4_u
 USE payroll_db;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS password_requests, absensi_lampiran, absensi, penggajian, log_aktivitas, remember_tokens, pegawai, jabatan, users;
+DROP TABLE IF EXISTS login_kunci, sesi_tab, sesi_aktif, php_sessions, password_requests, absensi_lampiran, absensi, penggajian, log_aktivitas, remember_tokens, pegawai, jabatan, users;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- =============================================================
@@ -28,13 +29,11 @@ CREATE TABLE IF NOT EXISTS users (
     nama_lengkap VARCHAR(100) NOT NULL,
     role ENUM('admin','super_admin','user') NOT NULL DEFAULT 'admin',
     pegawai_id INT DEFAULT NULL UNIQUE,   -- hanya untuk akun pegawai (role user), username = NIP
+    wajib_ganti_sandi TINYINT(1) NOT NULL DEFAULT 0,  -- 1 = harus mengganti kata sandi saat login berikutnya
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
--- Catatan: akun login TIDAK diisi di sini.
--- Silakan buka file install.php lewat browser sekali saja
--- setelah database ini diimport, untuk membuat akun admin &
--- super admin pertama kali (password akan otomatis di-hash).
+-- Akun login diisi lewat data_awal.sql (atau demo_data.sql untuk demo).
 
 -- =============================================================
 -- TABEL REMEMBER TOKENS ("Ingatkan Saya" - sliding 4 jam per device)
@@ -61,12 +60,7 @@ CREATE TABLE IF NOT EXISTS jabatan (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
--- Catatan: tunjangan_jabatan = 30% dari gaji_pokok (dihitung otomatis di form Data Jabatan)
-INSERT INTO jabatan (nama_jabatan, gaji_pokok, tunjangan_jabatan, keterangan) VALUES
-('Staff', 4500000, 1350000, 'Staff pelaksana umum'),
-('Supervisor', 6500000, 1950000, 'Pengawas lapangan/tim'),
-('Manager', 10000000, 3000000, 'Kepala divisi/departemen'),
-('Direktur', 20000000, 6000000, 'Pimpinan perusahaan');
+-- Data jabatan awal ada di data_awal.sql. Tunjangan jabatan = 30% dari gaji pokok (dihitung otomatis di form Data Jabatan).
 
 -- =============================================================
 -- TABEL PEGAWAI
@@ -91,11 +85,6 @@ CREATE TABLE IF NOT EXISTS pegawai (
     FOREIGN KEY (jabatan_id) REFERENCES jabatan(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- Catatan: no_rekening di bawah hanya CONTOH. Ganti dengan rekening SeaBank pegawai yang sebenarnya.
-INSERT INTO pegawai (nik, nip, nama, tempat_lahir, tanggal_lahir, tanggal_masuk, jenis_kelamin, no_rekening, jabatan_id) VALUES
-('3201010101900001', '2020001505', 'Budi Santoso', 'Jakarta', '1990-05-12', '2020-01-10', 'L', '901000000001', 1),
-('3201010101920002', '2021002505', 'Siti Aminah', 'Bandung', '1992-08-20', '2021-03-15', 'P', '901000000002', 2),
-('3201010101880003', '2019003505', 'Andi Wijaya', 'Surabaya', '1988-01-15', '2019-07-01', 'L', '901000000003', 3);
 
 -- Akun pegawai (role user) terhubung ke data pegawai; ikut terhapus jika pegawainya dihapus
 ALTER TABLE users ADD CONSTRAINT fk_users_pegawai FOREIGN KEY (pegawai_id) REFERENCES pegawai(id) ON DELETE CASCADE;
@@ -137,13 +126,13 @@ CREATE TABLE IF NOT EXISTS penggajian (
 -- dihitung dari menit telat/lembur di tabel absensi (semua otomatis oleh aplikasi)
 
 -- =============================================================
--- TABEL ABSENSI (hadir / sakit / tidak masuk, 1 baris per pegawai per tanggal)
+-- TABEL ABSENSI (hadir / sakit / tidak masuk / cuti, 1 baris per pegawai per tanggal)
 -- =============================================================
 CREATE TABLE IF NOT EXISTS absensi (
     id INT AUTO_INCREMENT PRIMARY KEY,
     pegawai_id INT NOT NULL,
     tanggal DATE NOT NULL,
-    status ENUM('hadir','sakit','tidak_masuk') NOT NULL,
+    status ENUM('hadir','sakit','tidak_masuk','cuti') NOT NULL,
     jam_masuk TIME DEFAULT NULL,                    -- diisi pegawai (absen 05.00-20.00) atau admin
     jam_pulang TIME DEFAULT NULL,
     telat_menit INT UNSIGNED NOT NULL DEFAULT 0,    -- otomatis: masuk setelah 07.30
@@ -196,3 +185,26 @@ CREATE TABLE IF NOT EXISTS log_aktivitas (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
+
+-- =============================================================
+-- TABEL SESI_TAB (sinyal tab terbuka untuk login tanpa "Ingatkan saya")
+-- =============================================================
+CREATE TABLE IF NOT EXISTS sesi_tab (
+    sid VARCHAR(128) NOT NULL PRIMARY KEY,
+    last_ping INT UNSIGNED NOT NULL,
+    bye_at INT UNSIGNED NOT NULL DEFAULT 0
+) ENGINE=InnoDB;
+
+-- =============================================================
+-- TABEL LOGIN_KUNCI (pembatas percobaan login per NIP)
+-- 5 gagal = cooldown 60 detik. Cooldown ke-3 = akun terkunci sampai dibuka super admin.
+-- =============================================================
+CREATE TABLE IF NOT EXISTS login_kunci (
+    username VARCHAR(50) NOT NULL PRIMARY KEY,
+    gagal INT NOT NULL DEFAULT 0,
+    jumlah_cooldown INT NOT NULL DEFAULT 0,
+    kunci_sampai INT UNSIGNED NOT NULL DEFAULT 0,
+    terkunci TINYINT(1) NOT NULL DEFAULT 0,
+    diperbarui INT UNSIGNED NOT NULL DEFAULT 0
+) ENGINE=InnoDB;
+payroll_db
