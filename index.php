@@ -161,7 +161,7 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
   /* Footer */
 
   .kontak-grid { display:grid; gap:16px; }
-  @media (min-width:700px) { .kontak-grid { grid-template-columns:repeat(3,1fr); } }
+  @media (min-width:700px) { .kontak-grid { grid-template-columns:repeat(2,1fr); } }
   .kontak { display:flex; align-items:center; gap:14px; padding:18px; text-decoration:none; color:var(--c-text); min-height:44px;
             transition:transform .18s, box-shadow .18s, border-color .18s; }
   .kontak:hover { transform:translateY(-3px); border-color:var(--c-brand); box-shadow:0 12px 28px rgba(109,47,224,.18); }
@@ -169,7 +169,6 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
   .kontak .ikon { flex:none; width:48px; height:48px; border-radius:14px; display:grid; place-items:center; font-size:1.4rem; color:#fff; }
   .kontak .ikon.ig { background:linear-gradient(135deg,#6d2fe0,#d946ef 60%,#f97316); }
   .kontak .ikon.yt { background:#e11d48; }
-  .kontak .ikon.wa { background:#16a34a; }
   .kontak strong { display:block; font-size:1rem; }
   .kontak span.sub { display:block; color:var(--c-muted); font-size:.9rem; overflow-wrap:anywhere; }
   @media (prefers-reduced-motion: reduce) { .kontak { transition:none; } .kontak:hover { transform:none; } }
@@ -354,13 +353,9 @@ $tujuan     = (($_SESSION['role'] ?? '') === 'user') ? 'employee/index.php' : 'd
         <p>Ada pertanyaan atau ingin mencoba lebih jauh? Hubungi lewat salah satu kanal ini.</p>
       </div>
       <div class="kontak-grid">
-        <a class="card kontak" href="https://www.instagram.com/t.x.m.x.m.i/?hl=id" target="_blank" rel="noopener noreferrer" aria-label="Instagram t.x.m.x.m.i, buka di tab baru">
+        <a class="card kontak" href="https://www.instagram.com/paynow_diki/" target="_blank" rel="noopener noreferrer" aria-label="Instagram PayNow, buka di tab baru">
           <span class="ikon ig" aria-hidden="true"><i class="bi bi-instagram"></i></span>
-          <div><strong>Instagram</strong><span class="sub">@t.x.m.x.m.i</span></div>
-        </a>
-        <a class="card kontak" href="https://wa.me/6288222877992" target="_blank" rel="noopener noreferrer" aria-label="Chat WhatsApp 088222877992, buka di tab baru">
-          <span class="ikon wa" aria-hidden="true"><i class="bi bi-whatsapp"></i></span>
-          <div><strong>WhatsApp</strong><span class="sub">088222877992</span></div>
+          <div><strong>Instagram</strong><span class="sub">PayNow</span></div>
         </a>
         <a class="card kontak" href="https://www.youtube.com/@pmrdlkgu" target="_blank" rel="noopener noreferrer" aria-label="YouTube pmrdlkgu, buka di tab baru">
           <span class="ikon yt" aria-hidden="true"><i class="bi bi-youtube"></i></span>

@@ -207,4 +207,3 @@ CREATE TABLE IF NOT EXISTS login_kunci (
     terkunci TINYINT(1) NOT NULL DEFAULT 0,
     diperbarui INT UNSIGNED NOT NULL DEFAULT 0
 ) ENGINE=InnoDB;
-payroll_db
